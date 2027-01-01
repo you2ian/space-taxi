@@ -82,7 +82,7 @@ const TUNING = {
         // lvl  gravity thrust tilt burn tank fuelPrice fareStart fareDecay fareFloor clock padW fuelPadW wormOpen obstacleSpeed
         { level: 1,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 150, fareDecay: 3.0, fareFloor: 0.15, clock: 60,  padW: 110, fuelPadW: 90, wormOpen: 3.00, obstacleSpeed: 1.0, theme: "tutorial" },
         { level: 2,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 150, fareDecay: 3.0, fareFloor: 0.15, clock: 70,  padW: 110, fuelPadW: 90, wormOpen: 2.85, obstacleSpeed: 1.0, theme: "tutorial" },
-        { level: 3,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 100, padW: 110, fuelPadW: 90, wormOpen: 2.69, obstacleSpeed: 1.0, theme: "lasers" },
+        { level: 3,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareDecayMul: 0.75, fareFloor: 0.15, clock: 120, padW: 110, fuelPadW: 90, wormOpen: 2.69, obstacleSpeed: 1.0, theme: "lasers" },
         { level: 4,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, wormOpen: 2.54, obstacleSpeed: 1.0, theme: "electricity" },
         { level: 5,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, wormOpen: 2.38, obstacleSpeed: 1.0, theme: "city" },
         { level: 6,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, wormOpen: 2.23, obstacleSpeed: 1.0, theme: "beach" },
@@ -111,7 +111,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.8.0",
+    version: "0.8.1",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -543,16 +543,17 @@ const LEVELS = [
     fuelPad: {x: 650, y: 510, w: 90}, obstacles: [] },
 
   { name: "Laser Grid", theme: "lasers", quota: 3,
-    spawn: {x: 80, y: 90}, exit: {x: 460, y: 60, w: 40, h: 60},
+    spawn: {x: 480, y: 90}, exit: {x: 460, y: 60, w: 40, h: 60},
+    // rev 8.1: shorter pillars give the slow sliders room to move with wide gaps on both sides.
     solids: [{x: 0, y: 510, w: 960, h: 30},
-             {x: 300, y: 250, w: 30, h: 260}, {x: 640, y: 250, w: 30, h: 260},
+             {x: 300, y: 320, w: 30, h: 190}, {x: 640, y: 320, w: 30, h: 190},
              {x: 405, y: 380, w: 150, h: 18}],
     pads: [{id: 1, x: 140, y: 510, w: 110}, {id: 2, x: 480, y: 380, w: 110}, {id: 3, x: 830, y: 510, w: 110}],
     fuelPad: {x: 225, y: 510, w: 90},
     obstacles: [
-      {type: 'laser', x1: 315, y1: 30, x2: 315, y2: 250, period: 3.2, offset: 0},
-      {type: 'laser', x1: 655, y1: 30, x2: 655, y2: 250, period: 3.2, offset: 0.5},
-      {type: 'laser', x1: 330, y1: 440, x2: 640, y2: 440, period: 3.6, offset: 0.25}] },
+      {type: 'slider', x: 306, y: 116, w: 18, h: 64, dx: 0, dy: 60, period: 10, phase: 0},
+      {type: 'slider', x: 646, y: 116, w: 18, h: 64, dx: 0, dy: 60, period: 10, phase: Math.PI},
+      {type: 'slider', x: 405, y: 447, w: 80, h: 10, dx: 80, dy: 0, period: 10, phase: 0}] },
 
   { name: "Electric Storm", theme: "electricity", quota: 3,
     spawn: {x: 80, y: 90}, exit: {x: 460, y: 60, w: 40, h: 60},
@@ -1120,7 +1121,7 @@ function fareDestinationPoint(p) {
 function priceFare(p, fromX, fromY) {
     const d = fareDestinationPoint(p);
     const q = fareQuote(estimateIdealSeconds(fromX, fromY, d.x, d.y), G.levelIndex);
-    p.fareStart = q.start; p.fare = q.start; p.floor = q.floor; p.decayPerSec = q.decayPerSec;
+    p.fareStart = q.start; p.fare = q.start; p.floor = q.floor; p.decayPerSec = q.decayPerSec * (tune(G.levelIndex).fareDecayMul || 1);
     p.allotted = q.allotted; p.ideal = q.ideal;
     p.meterStart = G.levelTime || 0;
 }
@@ -1289,6 +1290,7 @@ function initLevel(idx) {
     
     // Fares logic
     if (idx + 1 <= 2) currentLevel.fares = 2 + Math.floor(Math.random() * 2);
+    else if (idx + 1 === 3) currentLevel.fares = 3;   // rev 8.1: gentler step up from level 2
     else if (idx + 1 <= 4) currentLevel.fares = 3 + Math.floor(Math.random() * 3);
     else if (idx + 1 <= 8) currentLevel.fares = 5;
     else currentLevel.fares = 6 + Math.floor(Math.random() * 4);
@@ -1301,6 +1303,7 @@ function initLevel(idx) {
     currentLevel.obstacles.forEach(obs => {
         const k = T.obstacleSpeed;
         if (obs.type === 'moving') { obs.curX = obs.x; obs.curY = obs.y; obs.dir = 1; obs.px = obs.x; obs.py = obs.y; obs.speed *= k; }
+        if (obs.type === 'slider') updateSlider(obs, 0);
         if (obs.type === 'laser') { obs.period = (obs.period || 3) / k; obs.timer = (obs.offset || 0) * obs.period; obs.active = false; }
         if (obs.type === 'rotor') { obs.angle = obs.angle || 0; obs.speed *= k; }
         if (obs.type === 'asteroid') { obs.vx *= k; obs.vy *= k; }
@@ -1309,6 +1312,53 @@ function initLevel(idx) {
     G.pendingSay = null;
     if (idx + 1 >= TUNING.startFareFromLevel) boardStartingFare();
     else { spawnPassenger(); G.pendingSay = TUNING.voice.heyTaxi; }
+}
+
+// rev 8.1: always-visible barriers that glide smoothly back and forth.
+function updateSlider(o, dt) {
+    o.time = (o.time || 0) + dt;
+    const a = 2 * Math.PI * o.time / o.period + (o.phase || 0);
+    const f = 0.5 - 0.5 * Math.cos(a);
+    o.curX = o.x + o.dx * f;
+    o.curY = o.y + o.dy * f;
+    o.dir = Math.sin(a) >= 0 ? 1 : -1;
+}
+function drawSlider(ctx, o) {
+    ctx.save();
+    const x = o.curX, y = o.curY;
+    ctx.setLineDash([4, 5]);
+    ctx.strokeStyle = 'rgba(255, 170, 90, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    if (o.dy) {
+        ctx.moveTo(o.x + o.w / 2, o.y); ctx.lineTo(o.x + o.w / 2, o.y + o.dy + o.h);
+    } else {
+        ctx.moveTo(o.x, o.y + o.h / 2); ctx.lineTo(o.x + o.dx + o.w, o.y + o.h / 2);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.shadowBlur = 12; ctx.shadowColor = '#ff8a3d';
+    ctx.fillStyle = '#4a1c16'; ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(x, y, o.w, o.h, 3); ctx.fill(); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x + 2, y + 2, o.w - 4, o.h - 4); ctx.clip();
+    ctx.strokeStyle = 'rgba(255, 120, 70, 0.65)'; ctx.lineWidth = 4;
+    ctx.beginPath();
+    for (let i = -o.h; i < o.w + o.h; i += 12) {
+        ctx.moveTo(x + i, y + o.h); ctx.lineTo(x + i + o.h, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Arrow in the direction the barrier is moving.
+    ctx.translate(x + o.w / 2, y + o.h / 2);
+    if (o.dy) ctx.rotate(o.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+    else if (o.dir < 0) ctx.rotate(Math.PI);
+    ctx.fillStyle = '#fff2d6';
+    ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-4, -4); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill();
+    ctx.restore();
 }
 
 function padUnderTaxi(surfaceY) {
@@ -1430,6 +1480,8 @@ function update(dt) {
             if (obs.travel <= 0) { obs.travel = 0; obs.dir = 1; }
             obs.curX = obs.x + dx * obs.travel / len;
             obs.curY = obs.y + dy * obs.travel / len;
+        } else if (obs.type === 'slider') {
+            updateSlider(obs, dt);
         } else if (obs.type === 'laser') {
             obs.timer += dt;
             const ph = (obs.timer / (obs.period || 3)) % 1;
@@ -1527,7 +1579,9 @@ function update(dt) {
 
     // hazards & passenger collision
     currentLevel.obstacles.forEach(obs => {
-        if (obs.type === 'laser' && obs.active) {
+        if (obs.type === 'slider') {
+            if (!taxi.landed && overlap(taxiBox(taxi), { x: obs.curX, y: obs.curY, w: obs.w, h: obs.h })) crash('HIT SLIDING BARRIER');
+        } else if (obs.type === 'laser' && obs.active) {
             if (segHitsTaxi(obs.x1, obs.y1, obs.x2, obs.y2, 2)) crash('HIT LASER');
         } else if (obs.type === 'rotor') {
             const c = Math.cos(obs.angle) * obs.len, s = Math.sin(obs.angle) * obs.len;
@@ -1560,6 +1614,7 @@ const REFUEL_RATE = TUNING.refuelRate;
 function fareCountFor(idx) {
     const n = idx + 1;
     if (n <= 2) return 2 + Math.floor(Math.random() * 2);
+    if (n === 3) return 3;
     if (n <= 4) return 3 + Math.floor(Math.random() * 3);
     if (n <= 8) return 5;
     return 6 + Math.floor(Math.random() * 4);
@@ -4193,6 +4248,8 @@ function render() {
                 ctx.fillStyle = '#220022';
                 ctx.fillRect(obs.curX, obs.curY, obs.w, obs.h);
                 drawNeonRect(ctx, obs.curX, obs.curY, obs.w, obs.h, '#f0f', 5);
+            } else if (obs.type === 'slider') {
+                drawSlider(ctx, obs);
             } else if (obs.type === 'laser') {
                 if (obs.active) {
                     ctx.strokeStyle = '#f00';
