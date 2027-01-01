@@ -440,6 +440,22 @@ canvas.addEventListener('pointercancel', e => {
     if (e.pointerId === TiltSens.drag) TiltSens.drag = null;
 });
 
+// rev 7.1: iOS (iPhone/iPad Safari) only delivers tilt after the player grants motion access from a tap.
+const MotionPerm = {
+    asked: false,
+    request() {
+        if (this.asked) return;
+        const DOE = window.DeviceOrientationEvent;
+        if (DOE && typeof DOE.requestPermission === 'function') {
+            this.asked = true;
+            DOE.requestPermission().then(state => { if (state !== 'granted') this.asked = false; }).catch(() => { this.asked = false; });
+        } else {
+            this.asked = true;
+        }
+    }
+};
+['touchend', 'click'].forEach(ev => window.addEventListener(ev, () => MotionPerm.request(), { passive: true }));
+
 window.addEventListener('deviceorientation', e => {
     if (e.beta !== null && e.gamma !== null) {
         const angle = screen.orientation ? screen.orientation.angle : (window.orientation || 0);
