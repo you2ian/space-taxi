@@ -71,7 +71,7 @@ const TUNING = {
         openWidths: 2.0      // rev 5 wormhole opening diameter = 2 x taxi width (84 px)
     },
     exitStrip: {
-        width: 168           // rev 6: open gap in the top boundary line, 2 x the old 84 px opening
+        width: 240           // rev 8.3: wider exit for side-thruster steering
     },
     fareStep: 0.25,          // fares count down in 25-cent steps
     fareDecayScale: 0.81,    // rev 7: another 10% slower than rev 6 (0.9 x 0.9)
@@ -89,9 +89,9 @@ const TUNING = {
         { level: 7,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 2.07, obstacleSpeed: 1.0, theme: "space" },
         { level: 8,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 1.92, obstacleSpeed: 1.0, theme: "undersea" },
         { level: 9,  gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 190, padW: 110, fuelPadW: 90, wormOpen: 1.76, obstacleSpeed: 1.0, theme: "forest" },
-        { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, wormOpen: 1.61, obstacleSpeed: 1.0, theme: "volcano" },
+        { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 140, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, wormOpen: 1.61, obstacleSpeed: 1.0, theme: "volcano" },
         { level: 11, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, wormOpen: 1.45, obstacleSpeed: 1.0, theme: "gauntlet" },
-        { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 1.8, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "gauntlet" },
+        { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 1.8, tank: 140, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "gauntlet" },
         { level: 13, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 230, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "ice" },
         { level: 14, gravity: 150, thrust: 340, tilt: 20, burn: 2.4, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.05, theme: "shipyard" },
     ]
@@ -121,7 +121,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.8.2",
+    version: "0.8.3",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -589,20 +589,20 @@ const LEVELS = [
     obstacles: [
       {type: 'car', x: 100, y: 150, w: 56, h: 20, vx: 85, color: '#ffd23f'},
       {type: 'car', x: 600, y: 395, w: 56, h: 20, vx: -70, color: '#ff5fa2'},
-      {type: 'car', x: 300, y: 455, w: 56, h: 20, vx: 60, color: '#5fd0ff'}] },
+      {type: 'car', x: 300, y: 325, w: 56, h: 20, vx: 40, color: '#5fd0ff'}] },
 
   { name: "Sunny Beach", theme: "beach", quota: 3,
     spawn: {x: 90, y: 120}, exit: {x: 460, y: 60, w: 40, h: 60},
     solids: [{x: 0, y: 420, w: 230, h: 120}, {x: 300, y: 450, w: 150, h: 90},
-             {x: 520, y: 430, w: 150, h: 110}, {x: 740, y: 400, w: 220, h: 140},
+             {x: 520, y: 430, w: 150, h: 110}, {x: 690, y: 400, w: 270, h: 140},
              {x: 262, y: 262, w: 22, h: 40}],
-    pads: [{id: 1, x: 90, y: 420, w: 110}, {id: 2, x: 375, y: 450, w: 110}, {id: 3, x: 595, y: 430, w: 110}, {id: 4, x: 800, y: 400, w: 110}],
-    fuelPad: {x: 905, y: 400, w: 90},
+    pads: [{id: 1, x: 90, y: 420, w: 110}, {id: 2, x: 375, y: 450, w: 110}, {id: 3, x: 595, y: 430, w: 110}, {id: 4, x: 745, y: 400, w: 110}],
+    fuelPad: {x: 850, y: 400, w: 90},
     decor: [{type: 'palm', x: 190, y: 420, h: 90}, {type: 'palm', x: 760, y: 400, h: 80}, {type: 'lighthouse', x: 273, y: 262, h: 110}],
     obstacles: [
       {type: 'water', y: 486},
       {type: 'crab', x: 150, y: 420, range: 45, speed: 0.7, w: 26},
-      {type: 'crab', x: 880, y: 400, range: 40, speed: 0.9, w: 26},
+      {type: 'crab', x: 939, y: 400, range: 3, speed: 0.9, w: 26},
       {type: 'gull', x: 225, y: 250, range: 110, speed: 0.55, bob: 14, w: 30},
       {type: 'gull', x: 735, y: 200, range: 110, speed: 0.7, bob: 12, w: 30}] },
 
@@ -1278,6 +1278,8 @@ function endRun(nextState) {
 function bestScoreNow() { return Math.max(G.bestScore || 0, HighScores.best()); }
 
 function initLevel(idx) {
+    G.death = null;
+    deathSerial++;
     try { TiltHint.reset(); } catch (e) { if (!(e instanceof ReferenceError)) throw e; }
     currentLevel = JSON.parse(JSON.stringify(LEVELS[idx]));
     G.levelIndex = idx; 
@@ -1372,6 +1374,20 @@ function drawSlider(ctx, o) {
     ctx.restore();
 }
 
+function checkGearUpPadContact() {
+    if (G.state !== 'playing' || taxi.gearDown) return;
+    const a = taxiBox(taxi);
+    const all = currentLevel.pads.concat(currentLevel.fuelPad ? [currentLevel.fuelPad] : []);
+    for (const p of all) {
+        const w = p.w || 70;
+        // The pad's landing surface is p.y. Include exact edge contact.
+        if (a.r >= p.x - w / 2 && a.l <= p.x + w / 2 && a.b >= p.y && a.t <= p.y + 10) {
+            crash('LAND WITH GEAR DOWN');
+            return;
+        }
+    }
+}
+
 function padUnderTaxi(surfaceY) {
     const all = currentLevel.pads.map(p => ({ p, fuel: false }));
     if (currentLevel.fuelPad) all.push({ p: currentLevel.fuelPad, fuel: true });
@@ -1405,15 +1421,11 @@ function resolveSolid(s, prevBottom, isMover) {
         const slow = taxi.vy < TUNING.safeLandVy && Math.abs(taxi.vx) < TUNING.safeLandVx;
         
         if (hit) {
+            if (!taxi.gearDown) { crash('LAND WITH GEAR DOWN'); return; }
             if (taxi.gearDown && slow) { 
                 landOn(hit.pad, hit.fuel, s.y); 
                 if (isMover) taxi.onMover = s; 
                 return; 
-            } else if (!taxi.gearDown) {
-                // Bounce if gear up
-                taxi.vy = -Math.abs(taxi.vy) * 0.5 - 40;
-                taxi.vx *= 0.5;
-                return;
             }
             if (slow) { landOn(hit.pad, hit.fuel, s.y); if (isMover) taxi.onMover = s; return; }
             crash(taxi.vy >= TUNING.safeLandVy ? 'TOO FAST' : 'TOO FAST SIDEWAYS');
@@ -1453,7 +1465,10 @@ function burst(x, y, n, colors, speed) {
 }
 
 function toggleGear() {
-    if (G.state === 'playing') { taxi.gearDown = !taxi.gearDown; taxi.sideThrust = 0; taxi.angle = 0; }
+    if (G.state === 'playing') {
+        taxi.gearDown = !taxi.gearDown; taxi.sideThrust = 0; taxi.angle = 0;
+        if (taxi.landed && !taxi.gearDown) crash('LAND WITH GEAR DOWN');
+    }
 }
 
 function update(dt) {
@@ -1583,6 +1598,7 @@ function update(dt) {
         if (taxi.y > WORLD.h + 40) crash('OUT OF BOUNDS');
 
         currentLevel.solids.forEach(s => resolveSolid(s, prevBottom, false));
+        checkGearUpPadContact();
         currentLevel.obstacles.forEach(obs => {
             if (obs.type === 'moving') resolveSolid({ x: obs.curX, y: obs.curY, w: obs.w, h: obs.h, mover: obs }, prevBottom, true);
             if (taxi.onMover && obs.type === 'moving') taxi.onMover = obs;
@@ -1646,21 +1662,58 @@ function exitGap() {
     const w = TUNING.exitStrip.width;
     return { l: TUNING.exit.x - w / 2, r: TUNING.exit.x + w / 2 };
 }
-function checkExitStrip() {
+// Visible cab bounds, including the roof sign, bumpers and landing gear.
+function cabExitBox() {
+    const gear = Math.max(taxi.gearDown ? 1 : 0, taxi.gearAnim || 0);
+    return { l: taxi.x - 26.5, r: taxi.x + 26.5, t: taxi.y - 15, b: taxi.y + 11 + 10.5 * gear };
+}
+function exitTopY() {
     const lineY = exitLineY();
-    if (taxi.y - TAXI_TOP >= lineY) return;
+    // Landscape: the upper edge of the actual header. Portrait: an equivalent channel above the play field.
+    if (offsetY < TUNING.headerHeight) return -offsetY / scale;
+    return lineY - TUNING.headerHeight / scale;
+}
+function checkExitStrip() {
+    if (G.state !== 'playing') return;
+    const lineY = exitLineY(), topY = exitTopY();
+    const box = cabExitBox();
+    if (box.t > lineY) return;
     const gap = exitGap();
     const open = !!(currentLevel && currentLevel.exitOpen);
-    const fits = taxi.x - TAXI_HW >= gap.l && taxi.x + TAXI_HW <= gap.r;
-    if (open && fits) {
-        if (passenger && passenger.state === 'aboard' && passenger.upPlease) deliverFare(true);
-        else completeLevel();
+    const fits = box.l > gap.l && box.r < gap.r;
+    if (!open || !fits) {
+        crash('HIT HEADER');
         return;
     }
-    taxi.y = lineY + TAXI_TOP;
-    if (taxi.vy < -TUNING.safeLandVy) crash('HIT CEILING');
-    else taxi.vy = 0;
+    if (box.b < topY) {
+        if (passenger && passenger.state === 'aboard' && passenger.upPlease) deliverFare(true);
+        else completeLevel();
+    }
 }
+function drawExitPassage(ctx) {
+    if (!currentLevel || !currentLevel.exitOpen) return;
+    const gap = exitGap(), lineY = exitLineY(), topY = exitTopY();
+    const x = offsetX + gap.l * scale, w = (gap.r - gap.l) * scale;
+    const y0 = offsetY + topY * scale, y1 = offsetY + lineY * scale;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.beginPath(); ctx.rect(x, y0, w, y1 - y0); ctx.clip();
+    // Keep the passage visible while the cab crosses the header.
+    if (taxi && (G.state === 'playing' || G.state === 'paused') && cabExitBox().t <= lineY) {
+        ctx.fillStyle = '#020205'; ctx.fillRect(x, y0, w, y1 - y0);
+        ctx.translate(offsetX, offsetY); ctx.scale(scale, scale);
+        drawTaxi(ctx);
+    } else {
+        ctx.fillStyle = 'rgba(125, 255, 200, 0.10)'; ctx.fillRect(x, y0, w, y1 - y0);
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = '#7dffc8'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.moveTo(x + w, y0); ctx.lineTo(x + w, y1); ctx.stroke();
+    ctx.restore();
+}
+
 function drawExitStripScreen(ctx) {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1836,22 +1889,141 @@ function checkFareStrike() {
     spawnPassenger();
 }
 
+const DEATH_SECONDS = 2.2;
+var deathSerial = 0;
 function crash(reason) {
     if (G.state !== 'playing') return;
-    G.crashMsg = reason; G.shake = 16; G.lives--; G.finalCrash = false; G.crashAge = 0;
+    G.crashMsg = reason; G.shake = 6; G.lives--; G.finalCrash = false; G.crashAge = 0;
     G.crashPos = { x: taxi.x, y: taxi.y };
     G.levelCrashes = (G.levelCrashes || 0) + 1; G.sameLevelRetry = true;
-    burst(taxi.x, taxi.y, 40, ['#ffb347', '#ff5e3a', '#fff3b0', '#ff2e63'], 220);
+    G.state = 'crashed';
+    G.finalCrash = G.lives <= 0;
+    taxi.sideThrust = 0;
+    input.thrust = false;
+    UI.thrustBtn.active = false;
+    releaseArrows();
+    G.death = {
+        x: taxi.x, y: taxi.y, startX: taxi.x, startY: taxi.y,
+        vx: Math.max(-45, Math.min(45, taxi.vx * 0.25)),
+        angle: 0, spin: taxi.vx < 0 ? -4.4 : 4.4,
+        parts: [], emit: 0, ended: false
+    };
+    emitDeathParticles(G.death, 12);
     if (typeof sfx === 'function') sfx('crash');
-    if (G.lives <= 0) {
-        // rev 5: last cab - stay on the crash so the explosion is seen for 2 s, then game over / initials
-        G.state = 'crashed'; G.finalCrash = true; G.crashAge = 0;
-        setTimeout(() => { if (G.state === 'crashed' && G.finalCrash) { G.finalCrash = false; endRun('gameover'); } }, 2000);
+    const serial = ++deathSerial;
+    setTimeout(() => {
+        if (serial !== deathSerial || G.state !== 'crashed') return;
+        // Finish any remaining animation if the browser delayed animation frames.
+        while (G.death && G.crashAge < DEATH_SECONDS - 0.001) stepDeath(Math.min(1 / 60, DEATH_SECONDS - G.crashAge));
+        finishDeath();
+    }, DEATH_SECONDS * 1000);
+}
+function finishDeath() {
+    if (G.state !== 'crashed') return;
+    if (G.finalCrash) {
+        G.finalCrash = false;
+        endRun('gameover');
+    } else {
+        G.score = G.levelStartScore || 0;
+        initLevel(G.levelIndex);
+        beginCalibration();
     }
-    else {
-        G.state = 'crashed';
-        setTimeout(() => { if (G.state === 'crashed') { G.score = G.levelStartScore || 0; initLevel(G.levelIndex); beginCalibration(); } }, 1500);
+}
+function emitDeathParticles(d, count) {
+    for (let i = 0; i < count; i++) {
+        const smoke = (i % 3 === 0);
+        const life = smoke ? 0.75 + Math.random() * 0.45 : 0.25 + Math.random() * 0.3;
+        d.parts.push({
+            kind: smoke ? 'smoke' : 'flame',
+            x: d.x + (Math.random() - 0.5) * 34, y: d.y + (Math.random() - 0.5) * 12,
+            vx: (Math.random() - 0.5) * (smoke ? 28 : 40),
+            vy: smoke ? -35 - Math.random() * 30 : -45 - Math.random() * 55,
+            life, max: life, r: smoke ? 5 + Math.random() * 4 : 4 + Math.random() * 5
+        });
     }
+    if (d.parts.length > 180) d.parts.splice(0, d.parts.length - 180);
+}
+function stepDeath(dt) {
+    const d = G.death;
+    if (!d || dt <= 0) return;
+    G.crashAge = (G.crashAge || 0) + dt;
+    const ch = innerHeight;
+    // The cab falls to the bottom of the visible screen, passing through platforms.
+    const bottom = (ch - offsetY) / scale - 30;
+    const start = d.startY;
+    const end = Math.max(start, bottom);
+    const u = Math.min(1, G.crashAge / 1.7);
+    // A small burning hop, followed by an accelerating fall.
+    let y = start + (end - start) * u * u;
+    if (end - start < 100) y = start + (end - start) * u - Math.sin(Math.PI * u) * Math.min(45, Math.max(0, start));
+    if (u >= 1) y = end;
+    d.y = Math.min(end, y);
+    d.x = Math.max(30, Math.min(WORLD.w - 30, d.startX + d.vx * Math.min(G.crashAge, 1.7)));
+    d.angle = d.spin * Math.min(G.crashAge, 1.7);
+    d.ended = u >= 1;
+    d.emit += dt;
+    while (d.emit >= 1 / 40) {
+        d.emit -= 1 / 40;
+        emitDeathParticles(d, 3);
+    }
+    for (let i = d.parts.length - 1; i >= 0; i--) {
+        const p = d.parts[i];
+        p.life -= dt;
+        p.x += p.vx * dt; p.y += p.vy * dt;
+        if (p.life <= 0) d.parts.splice(i, 1);
+    }
+}
+function drawBurningCab(ctx) {
+    const d = G.death;
+    if (!d) { drawExplosion(ctx); return; }
+    ctx.save();
+    for (const p of d.parts) {
+        if (p.kind !== 'smoke') continue;
+        const f = p.life / p.max;
+        ctx.globalAlpha = 0.62 * f;
+        ctx.fillStyle = '#777b86';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r + (1 - f) * 10, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 1;
+    for (const p of d.parts) {
+        if (p.kind !== 'flame') continue;
+        const f = p.life / p.max;
+        ctx.globalAlpha = Math.min(1, f * 1.6);
+        ctx.fillStyle = f > 0.65 ? '#ffe46b' : f > 0.32 ? '#ff9d23' : '#ff3d18';
+        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1, p.r * (0.35 + f * 0.8)), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const t = G.crashAge || 0;
+    for (let i = -1; i <= 1; i++) {
+        const x = d.x + i * 13, y = d.y + 2;
+        const h = 22 + 8 * Math.sin(t * 23 + i * 2.1) + (i === 0 ? 9 : 0);
+        ctx.fillStyle = 'rgba(255, 91, 20, 0.94)';
+        ctx.beginPath(); ctx.moveTo(x - 9, y);
+        ctx.quadraticCurveTo(x - 10, y - h * 0.45, x + Math.sin(t * 17 + i) * 5, y - h);
+        ctx.quadraticCurveTo(x + 10, y - h * 0.4, x + 9, y);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ffe783';
+        ctx.beginPath(); ctx.moveTo(x - 4, y);
+        ctx.quadraticCurveTo(x - 3, y - h * 0.25, x, y - h * 0.52);
+        ctx.quadraticCurveTo(x + 5, y - h * 0.2, x + 4, y);
+        ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.save();
+    const live = taxi;
+    try {
+        taxi = Object.assign({}, live, { x: 0, y: 0, vx: 0, vy: 0, sideThrust: 0 });
+        ctx.translate(d.x, d.y);
+        ctx.rotate(d.angle);
+        drawTaxi(ctx);
+        ctx.fillStyle = 'rgba(80, 20, 5, 0.30)';
+        ctx.beginPath(); ctx.ellipse(0, 0, 24, 10, 0, 0, Math.PI * 2); ctx.fill();
+    } finally {
+        taxi = live;
+        ctx.restore();
+    }
+    ctx.restore();
 }
 
 function recordLevelStats() {
@@ -4396,7 +4568,7 @@ function render() {
             }
             drawTaxi(ctx);
         }
-        else drawExplosion(ctx);
+        else if (!G.death) drawExplosion(ctx);
         if (input.thrust && G.fuel > 0 && G.state === 'playing' && Math.random() > 0.5) {
             particles.push({
                 x: taxi.x + (Math.random() - 0.5) * 6, y: taxi.y + 12,
@@ -4427,7 +4599,7 @@ function render() {
     if (!inPlay) { ctx.fillStyle = 'rgba(0, 2, 10, 0.82)'; ctx.fillRect(0, 0, cw, ch); }
     
     // HUD: compact header bar + top-left fare meter (rev 3)
-    if (['playing', 'paused', 'crashed', 'calibrating', 'levelcomplete'].includes(G.state)) { drawHeader(ctx, cw, ch); drawExitStripScreen(ctx); drawRequestLabel(ctx, cw, ch); }
+    if (['playing', 'paused', 'crashed', 'calibrating', 'levelcomplete'].includes(G.state)) { drawHeader(ctx, cw, ch); drawExitStripScreen(ctx); drawRequestLabel(ctx, cw, ch); drawExitPassage(ctx); }
 
     // Controls
     if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state)) {
@@ -4500,9 +4672,20 @@ function render() {
     }
     if (G.state === 'paused') {
         drawPause8(ctx, cw, ch);    } else if (G.state === 'crashed') {
-        ctx.fillStyle = G.finalCrash ? 'rgba(255,0,0,0.10)' : 'rgba(255,0,0,0.3)'; ctx.fillRect(0,0,cw,ch);
-        ctx.font = '40px monospace'; ctx.fillText('CRASHED!', cw/2, ch/2 - 20);
-        ctx.font = '20px monospace'; ctx.fillText(G.crashMsg, cw/2, ch/2 + 30);
+        ctx.fillStyle = 'rgba(255,0,0,0.10)'; ctx.fillRect(0,0,cw,ch);
+        ctx.save();
+        ctx.font = (cw < 500 ? 32 : 40) + 'px monospace';
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 4;
+        const crashY = ch > cw ? ch * 0.76 : ch * 0.58;
+        ctx.strokeText('CRASHED!', cw/2, crashY); ctx.fillText('CRASHED!', cw/2, crashY);
+        ctx.font = (cw < 500 ? 16 : 20) + 'px monospace';
+        ctx.strokeText(G.crashMsg, cw/2, crashY + 36); ctx.fillText(G.crashMsg, cw/2, crashY + 36);
+        ctx.restore();
+        if (G.death) {
+            ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.translate(offsetX, offsetY); ctx.scale(scale, scale);
+            drawBurningCab(ctx); ctx.restore();
+        }
     } else if (G.state === 'gameover') {
         ctx.fillStyle = 'rgba(0,0,0,0.82)'; ctx.fillRect(0,0,cw,ch);
         drawEndScreen(ctx, cw, ch, 'GAME OVER', '#ff3b3b');
@@ -4535,7 +4718,7 @@ function loop(now) {
     let dt = (now - G.lastTime) / 1000; G.lastTime = now; dt = Math.min(dt, 0.1);
     tickCalibration(dt);
     if (G.state === 'crashed') {
-        G.crashAge = (G.crashAge || 0) + dt;
+        if (G.death) stepDeath(dt); else G.crashAge = (G.crashAge || 0) + dt;
         if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
         stepParticles(dt);
         if (G.crashPos && G.crashAge < 0.9 && Math.random() < 0.5) {
@@ -5521,10 +5704,10 @@ function helpArrow(ctx, x1, y1, x2, y2, color) {
 
 const HOWTO = [
     { title: 'Side thrusters', text: 'Fire the left and right side thrusters by tilting your phone, using the arrows or using the thumb pad. Change this in OPTIONS.\nThe cab stays level and keeps drifting, so thrust the other way to slow down. Hold THRUST to go up.' },
-    { title: 'Land gently', text: 'Line up above a pad, then drop the GEAR and land gently.\nWith the gear down, only up thrust works. Raise the gear to use the side thrusters again.\nWith the gear up, the cab bounces. If you land too fast, you crash.' },
+    { title: 'Land gently', text: 'Line up above a pad, then drop the GEAR and land gently.\nWith the gear down, only up thrust works. Raise the gear to use the side thrusters again.\nLand with gear DOWN or you crash. If you land too fast, you crash.' },
     { title: 'Pick up passengers', text: 'Passengers shout a pad number. Pick them up, fly them to that pad, and land.\nThe meter counts down, so be quick.' },
     { title: 'Get more fuel', text: 'Land on the FUEL pad to refuel.\nRefuelling costs money.' },
-    { title: 'Find the exit', text: 'After the last fare, the exit opens in the top line.\nFly up through the gap.' },
+    { title: 'Find the exit', text: 'After the last fare, the exit opens in the top line.\nFly the whole cab through the gap. Touching the header or ceiling makes you crash.' },
     { title: 'Lives and scores', text: 'You have 3 cabs per game.\nThe top 10 high scores are saved.' },
     { title: 'Playing on iPhone', text: 'On an iPhone, tap Allow when asked about motion access.\nOtherwise, tilt will not work.' }
 ];
@@ -5770,7 +5953,7 @@ window.SpaceTaxi = { ThumbPad,
     loadLevel: (i) => { G.levelIndex = i; G.state = 'playing'; initLevel(i); },
     beginCalibration, toggleGear: () => toggleGear(), Voice, HighScores, Initials, TUNING, fareValueNow, estimateIdealSeconds, endRun, UI,
     setPassenger: (p) => { passenger = p; }, 
-    version: G.version, SIDE_THRUST_ACC, Menu8, homeLayout8, pauseLayout8, TiltHint, MotionPerm, TiltSens, ControlMode, LEGS_DOWN, TAXI_HW, openWormhole: () => openWormhole(), money
+    version: G.version, SIDE_THRUST_ACC, crash, stepDeath, exitLineY, exitTopY, exitGap, cabExitBox, DEATH_SECONDS, Menu8, homeLayout8, pauseLayout8, TiltHint, MotionPerm, TiltSens, ControlMode, LEGS_DOWN, TAXI_HW, openWormhole: () => openWormhole(), money
 };
 requestAnimationFrame(loop);
 </script>
