@@ -88,12 +88,12 @@ const TUNING = {
         { level: 6,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, wormOpen: 2.23, obstacleSpeed: 1.0, theme: "beach" },
         { level: 7,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 2.07, obstacleSpeed: 1.0, theme: "space" },
         { level: 8,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 1.92, obstacleSpeed: 1.0, theme: "undersea" },
-        { level: 9,  gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 190, padW: 110, fuelPadW: 90, wormOpen: 1.76, obstacleSpeed: 1.0, theme: "forest" },
-        { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, wormOpen: 1.61, obstacleSpeed: 1.0, theme: "volcano" },
-        { level: 11, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, wormOpen: 1.45, obstacleSpeed: 1.0, theme: "gauntlet" },
-        { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "gauntlet" },
-        { level: 13, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 230, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "ice" },
-        { level: 14, gravity: 150, thrust: 340, tilt: 20, burn: 3.0, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.05, theme: "shipyard" },
+        { level: 9,  gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 190, padW: 110, fuelPadW: 90, wormOpen: 1.76, obstacleSpeed: 1.0, theme: "forest" },
+        { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, wormOpen: 1.61, obstacleSpeed: 1.0, theme: "volcano" },
+        { level: 11, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, wormOpen: 1.45, obstacleSpeed: 1.0, theme: "gauntlet" },
+        { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 1.8, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "gauntlet" },
+        { level: 13, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 230, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "ice" },
+        { level: 14, gravity: 150, thrust: 340, tilt: 20, burn: 2.4, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.05, theme: "shipyard" },
     ]
 };
 function tune(idx) { return TUNING.levels[Math.max(0, Math.min(TUNING.levels.length - 1, idx === undefined ? G.levelIndex : idx))]; }
@@ -101,6 +101,16 @@ function tune(idx) { return TUNING.levels[Math.max(0, Math.min(TUNING.levels.len
 
 const WORLD = { w: 960, h: 540 };
 const PHYSICS_STEP = 1 / 120;
+// rev 8.2: horizontal side thrusters. With the gear up, the cab coasts until counter-thrusted.
+const SIDE_THRUST_ACC = 260;
+const SIDE_FUEL_FACTOR = 0.25;
+
+function gearSideHint(steer) {
+    if (taxi.gearDown && Math.abs(steer) > 0.001 && !G.gearHintShown) {
+        G.gearHintShown = true;
+        G.gearHintUntil = (G.gameTime || 0) + 2.2;
+    }
+}
 
 const G = {
     state: 'menu', 
@@ -111,7 +121,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.8.1",
+    version: "0.8.2",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -525,6 +535,7 @@ function startNewGame() {
     MotionPerm.requestForAction();
     Voice.prime();
     G.menuHighlightRank = -1;
+    G.gearHintShown = false; G.gearHintUntil = 0;
     G.score = 0; G.lives = 3; G.levelStartScore = 0; G.sameLevelRetry = false; initLevel(0); beginCalibration();
 }
 
@@ -667,7 +678,7 @@ const LEVELS = [
     pads: [{id: 1, x: 140, y: 380, w: 110}, {id: 2, x: 360, y: 300, w: 110}, {id: 3, x: 600, y: 300, w: 110}, {id: 4, x: 820, y: 380, w: 110}],
     fuelPad: {x: 480, y: 510, w: 90},
     obstacles: [
-      {type: 'lava', y: 530, rise: 1.1, minY: 440},
+      {type: 'lava', y: 530, rise: 0.8, minY: 440},
       {type: 'fireball', x: 250, y: 510, vy: -240, period: 4.0, offset: 0, r: 11},
       {type: 'swinglog', x: 480, y: 215, len: 100, amp: 0.8, period: 3.4, offset: 0},
       {type: 'bird', x: 250, y: 220, range: 110, speed: 0.9, bob: 14},
@@ -1442,7 +1453,7 @@ function burst(x, y, n, colors, speed) {
 }
 
 function toggleGear() {
-    if (G.state === 'playing') taxi.gearDown = !taxi.gearDown;
+    if (G.state === 'playing') { taxi.gearDown = !taxi.gearDown; taxi.sideThrust = 0; taxi.angle = 0; }
 }
 
 function update(dt) {
@@ -1464,9 +1475,13 @@ function update(dt) {
     } else if (steer === 0 && Tilt.available) {
         steer = Tilt.current * TiltSens.factor();   // TILT mode: default 0.85 of rev 6, times the slider
     }
+    steer = Math.max(-1, Math.min(1, steer));
     input.steer = steer;
+    taxi.sideThrust = 0;
+    gearSideHint(steer);
+    taxi.angle = 0;
 
-    const gravity = tune().gravity, thrustAcc = tune().thrust, steerAcc = 280;
+    const gravity = tune().gravity, thrustAcc = tune().thrust;
     if (G.state === 'playing') G.levelTime = (G.levelTime || 0) + dt;
 
     currentLevel.obstacles.forEach(obs => {
@@ -1531,10 +1546,14 @@ function update(dt) {
         }
         taxi.vy += gravity * dt;
         if (taxi.gearDown) {
-            taxi.vx *= Math.pow(0.25, dt);   // gear down: drift bleeds off, stays upright
-        } else {
-            taxi.vx += steer * steerAcc * dt;
-            taxi.vx *= Math.pow(0.35, dt);
+            taxi.vx *= Math.pow(0.25, dt);   // gear down: only up thrust works; sideways drift settles for landing
+        } else if (Math.abs(steer) > 0.001 && G.fuel > 0) {
+            taxi.sideThrust = steer;
+            taxi.vx += steer * SIDE_THRUST_ACC * dt;
+            const beforeSide = G.fuel;
+            G.fuel = Math.max(0, G.fuel - G.burnRate * SIDE_FUEL_FACTOR * Math.abs(steer) * dt);
+            G.fuelUsed = (G.fuelUsed || 0) + beforeSide - G.fuel;
+            sfx('sideThrust');
         }
         taxi.vx = Math.max(-260, Math.min(260, taxi.vx));
         taxi.vy = Math.max(-240, Math.min(320, taxi.vy));
@@ -1571,11 +1590,8 @@ function update(dt) {
     }
 
     taxi.gearAnim = (taxi.gearAnim === undefined ? 0 : taxi.gearAnim) + ((taxi.gearDown ? 1 : 0) - (taxi.gearAnim || 0)) * Math.min(1, dt * 10);
-    if (taxi.gearDown) {
-        taxi.angle += (0 - taxi.angle) * 0.2;
-    } else {
-        taxi.angle += (Math.max(-0.18, Math.min(0.18, taxi.vx / 400)) - taxi.angle) * 0.1;
-    }
+    taxi.angle = 0;
+    if (taxi.landed) taxi.sideThrust = 0;
 
     // hazards & passenger collision
     currentLevel.obstacles.forEach(obs => {
@@ -1889,6 +1905,20 @@ function sfx(name) {
     if (audioCtx.state === 'suspended') audioCtx.resume();
     
     const now = audioCtx.currentTime;
+    if (name === 'sideThrust') {
+        if (now - (lastSfxTime['sideThrust'] || 0) < 0.07) return;
+        lastSfxTime['sideThrust'] = now;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(110 + Math.random() * 30, now);
+        osc.frequency.exponentialRampToValueAtTime(55, now + 0.09);
+        gain.gain.setValueAtTime(0.025, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.09);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(now + 0.09);
+        return;
+    }
     if (name === 'thrust') {
         // Throttle rapid thrust sounds
         if (now - (lastSfxTime['thrust'] || 0) < 0.05) return;
@@ -1980,7 +2010,6 @@ function drawTaxi(ctx) {
 
     ctx.save();
     ctx.translate(taxi.x, taxi.y);
-    ctx.rotate(taxi.angle || 0);
     ctx.scale(face * 1.25, 1.25);
 
     // ââ Hover glow (gear tucked) ââââââââââââââââââââââââââââââââââââââââââ
@@ -2565,6 +2594,39 @@ function drawTaxi(ctx) {
     ctx.fillText('TAXI', 0, -10);
     ctx.restore();
 
+    ctx.restore();
+}
+
+function drawSideJet(ctx, thrust) {
+    const power = Math.min(1, Math.abs(thrust));
+    if (!power) return;
+    ctx.save();
+    // Flames point opposite to the direction the cab is pushed.
+    ctx.scale(thrust > 0 ? -1 : 1, 1);
+    const t = G.gameTime || 0;
+    const len = (13 + 17 * power) * (0.9 + 0.1 * Math.sin(t * 71));
+    const base = 23, y = 1;
+    const g = ctx.createLinearGradient(base, 0, base + len, 0);
+    g.addColorStop(0, 'rgba(255, 255, 220, 1)');
+    g.addColorStop(0.35, 'rgba(255, 190, 70, 0.95)');
+    g.addColorStop(1, 'rgba(255, 90, 30, 0)');
+    ctx.fillStyle = g;
+    ctx.shadowBlur = 10; ctx.shadowColor = '#ffad45';
+    ctx.beginPath();
+    ctx.moveTo(base, y - 4);
+    ctx.lineTo(base + len * 0.55, y - 5);
+    ctx.lineTo(base + len, y);
+    ctx.lineTo(base + len * 0.55, y + 5);
+    ctx.lineTo(base, y + 4);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff6d5';
+    ctx.beginPath(); ctx.moveTo(base, y - 2); ctx.lineTo(base + len * 0.55, y); ctx.lineTo(base, y + 2); ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 3; i++) {
+        const f = (t * 5 + i / 3) % 1;
+        ctx.fillStyle = 'rgba(255, 174, 80,' + (0.75 * (1 - f)) + ')';
+        ctx.beginPath(); ctx.arc(base + len * (0.6 + f * 0.65), y + (i - 1) * 4 * f, 1.5 + 2.5 * f, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
 }
 
@@ -4325,13 +4387,20 @@ function render() {
 
         // Taxi (DeLorean hover car)
         if (taxi.vx > 8) taxi.face = 1; else if (taxi.vx < -8) taxi.face = -1;
-        if (G.state !== 'crashed') drawTaxi(ctx);
+        if (G.state !== 'crashed') {
+            if ((G.state === 'playing' || G.state === 'paused') && !taxi.gearDown && taxi.sideThrust && G.fuel > 0) {
+                ctx.save();
+                ctx.translate(taxi.x, taxi.y);
+                drawSideJet(ctx, taxi.sideThrust);
+                ctx.restore();
+            }
+            drawTaxi(ctx);
+        }
         else drawExplosion(ctx);
         if (input.thrust && G.fuel > 0 && G.state === 'playing' && Math.random() > 0.5) {
-            const back = -(taxi.face || 1);
             particles.push({
-                x: taxi.x + back * 24, y: taxi.y + 1 + (Math.random() - 0.5) * 6,
-                vx: back * (60 + Math.random() * 60) - taxi.vx * 0.2, vy: 20 + Math.random() * 40,
+                x: taxi.x + (Math.random() - 0.5) * 6, y: taxi.y + 12,
+                vx: taxi.vx + (Math.random() - 0.5) * 12, vy: taxi.vy + 80 + Math.random() * 40,
                 life: 0.35, max: 0.35, c: Math.random() > 0.5 ? '#bfe6ff' : '#66c8ff', r: 1.5 + Math.random() * 2
             });
         }
@@ -4418,6 +4487,17 @@ function render() {
     }
     if (G.showStats) drawStats(ctx, cw, ch);
     drawTiltHint8(ctx, cw, ch);
+    if ((G.state === 'playing' || G.state === 'paused') && G.gearHintUntil && (G.gameTime || 0) < G.gearHintUntil) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const label = 'GEAR DOWN - UP ONLY';
+        const y = ch > cw ? offsetY + 34 : TUNING.headerHeight + 66;
+        ctx.beginPath(); ctx.roundRect(cw / 2 - 112, y - 16, 224, 32, 8);
+        ctx.fillStyle = 'rgba(20, 12, 0, 0.88)'; ctx.fill();
+        ctx.strokeStyle = '#ffcc55'; ctx.lineWidth = 1; ctx.stroke();
+        m8text(ctx, label, cw / 2, y, 14, '#ffe8a3', '700');
+        ctx.restore();
+    }
     if (G.state === 'paused') {
         drawPause8(ctx, cw, ch);    } else if (G.state === 'crashed') {
         ctx.fillStyle = G.finalCrash ? 'rgba(255,0,0,0.10)' : 'rgba(255,0,0,0.3)'; ctx.fillRect(0,0,cw,ch);
@@ -4979,7 +5059,7 @@ function drawTitleCab(ctx, cw, ch, t) {
 
     const saved = taxi;
     const savedThrust = input.thrust;
-    taxi = { x: 0, y: 0, face: 1, gearDown: false, gearAnim: 0, angle: -0.04, vx: 0 };
+    taxi = { x: 0, y: 0, face: 1, gearDown: false, gearAnim: 0, angle: 0, vx: 0 };
     input.thrust = false;
     ctx.save();
     ctx.translate(cabX, cabY);
@@ -5030,7 +5110,8 @@ function drawHowToArt(ctx, index, t) {
       // Controls card: 35B draft, reviewed with labelled controls and THRUST.
       var cx = 170, cy = 53 + bob;
       helpCab(ctx, cx, cy, 1.2, false);
-      helpArrow(ctx, cx - 58, cy, cx - 94, cy, '#4dd2ff');
+      ctx.save(); ctx.translate(cx, cy); ctx.scale(1.2, 1.2); drawSideJet(ctx, 1); ctx.restore();
+      helpArrow(ctx, cx - 72, cy, cx - 108, cy, '#4dd2ff');
       helpArrow(ctx, cx + 58, cy, cx + 94, cy, '#4dd2ff');
       helpArrow(ctx, cx, cy - 19, cx, cy - 43, '#3dff8a');
       var by = 143;
@@ -5439,8 +5520,8 @@ function helpArrow(ctx, x1, y1, x2, y2, color) {
 }
 
 const HOWTO = [
-    { title: 'Steer and fly', text: 'Tilt your phone, use the arrows or use the thumb pad to steer. Change this in OPTIONS.\nHold THRUST to go up.' },
-    { title: 'Land gently', text: 'Drop the GEAR to land, and land gently.\nWith the gear up, the cab bounces. If you land too fast, you crash.' },
+    { title: 'Side thrusters', text: 'Fire the left and right side thrusters by tilting your phone, using the arrows or using the thumb pad. Change this in OPTIONS.\nThe cab stays level and keeps drifting, so thrust the other way to slow down. Hold THRUST to go up.' },
+    { title: 'Land gently', text: 'Line up above a pad, then drop the GEAR and land gently.\nWith the gear down, only up thrust works. Raise the gear to use the side thrusters again.\nWith the gear up, the cab bounces. If you land too fast, you crash.' },
     { title: 'Pick up passengers', text: 'Passengers shout a pad number. Pick them up, fly them to that pad, and land.\nThe meter counts down, so be quick.' },
     { title: 'Get more fuel', text: 'Land on the FUEL pad to refuel.\nRefuelling costs money.' },
     { title: 'Find the exit', text: 'After the last fare, the exit opens in the top line.\nFly up through the gap.' },
@@ -5526,7 +5607,7 @@ function drawHowTo8(ctx, cw, ch) {
     ctx.restore();
 
     let fs = landscape ? 18 : 20, lines = [];
-    for (; fs >= 11; fs--) {
+    for (; fs >= 10; fs--) {
         ctx.font = '500 ' + fs + 'px system-ui, sans-serif';
         lines = m8wrap(ctx, card.text, textBox.w - 4);
         if (lines.length * fs * 1.4 + fs <= textBox.h) break;
@@ -5655,7 +5736,32 @@ function drawEndScreen(ctx, cw, ch, title, color) {
     drawPixelText(ctx, 'TAP FOR MENU', rx, ch - 36, 2, (Math.floor(t / 500) % 2) ? '#ffffff' : '#888888', 'center');
 }
 
-window.SpaceTaxi = { 
+window.SpaceTaxi = { ThumbPad,
+    saveCheckpoint: () => {
+        const copied = new Map(), original = new Map();
+        function clone(v) {
+            if (!v || typeof v !== 'object') return v;
+            if (copied.has(v)) return copied.get(v);
+            const c = Array.isArray(v) ? new Array(v.length) : {};
+            copied.set(v, c); original.set(c, v);
+            for (const k of Object.keys(v)) c[k] = clone(v[k]);
+            return c;
+        }
+        return { root: clone({ G, taxi, currentLevel, passenger, floatingTexts, particles, input, thrust: UI.thrustBtn.active }), original };
+    },
+    restoreCheckpoint: cp => {
+        const value = v => v && typeof v === 'object' ? cp.original.get(v) : v;
+        for (const [c, o] of cp.original) {
+            for (const k of Object.keys(o)) if (!(k in c)) delete o[k];
+            for (const k of Object.keys(c)) o[k] = value(c[k]);
+            if (Array.isArray(o)) o.length = c.length;
+        }
+        const r = cp.root;
+        taxi = value(r.taxi); currentLevel = value(r.currentLevel); passenger = value(r.passenger);
+        floatingTexts = value(r.floatingTexts); particles = value(r.particles);
+        UI.thrustBtn.active = r.thrust;
+    },
+
     G, input, Tilt, 
     step: (seconds) => { const n = Math.floor(seconds / PHYSICS_STEP); for (let i = 0; i < n; i++) update(PHYSICS_STEP); },
     get taxi() { return taxi; }, get passenger() { return passenger; }, get currentLevel() { return currentLevel; }, 
@@ -5664,7 +5770,7 @@ window.SpaceTaxi = {
     loadLevel: (i) => { G.levelIndex = i; G.state = 'playing'; initLevel(i); },
     beginCalibration, toggleGear: () => toggleGear(), Voice, HighScores, Initials, TUNING, fareValueNow, estimateIdealSeconds, endRun, UI,
     setPassenger: (p) => { passenger = p; }, 
-    version: G.version, Menu8, homeLayout8, pauseLayout8, TiltHint, MotionPerm, TiltSens, ControlMode, LEGS_DOWN, TAXI_HW, openWormhole: () => openWormhole(), money
+    version: G.version, SIDE_THRUST_ACC, Menu8, homeLayout8, pauseLayout8, TiltHint, MotionPerm, TiltSens, ControlMode, LEGS_DOWN, TAXI_HW, openWormhole: () => openWormhole(), money
 };
 requestAnimationFrame(loop);
 </script>
