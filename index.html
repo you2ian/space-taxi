@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Space Taxi Remake</title>
+    <title>Star Cab</title>
     <style>
         body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
         canvas { display: block; width: 100vw; height: 100dvh; }
@@ -71,7 +71,7 @@ const TUNING = {
         openWidths: 2.0      // open opening diameter = 2 x taxi width, every level
     },
     fareStep: 0.25,          // fares count down in 25-cent steps
-    gearLegLength: 17,       // rev 4: angled legs, slightly longer than rev 3 (was ~11 below the body)
+    gearLegLength: 14.45,    // rev 5: 15% shorter than rev 4 (17)
     gearSplay: 13,           // how far each foot sits outside its hip, local units
     startFareFromLevel: 2,   // from this level on, a fare is already aboard at the start
     levels: [
@@ -105,7 +105,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.4.0",
+    version: "0.5.0",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -148,6 +148,7 @@ const Tilt = {
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d', { alpha: false });
+ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
 let dpr = window.devicePixelRatio || 1, scale = 1, offsetX = 0, offsetY = 0;
 
 const UI = {
@@ -159,7 +160,7 @@ const UI = {
 };
 
 function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    dpr = Math.min(window.devicePixelRatio || 1, 4);   // rev 5: full device resolution, crisp on the S25 (DPR ~3)
     const cw = window.innerWidth, ch = window.innerHeight;
     canvas.width = cw * dpr; canvas.height = ch * dpr;
     canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
@@ -167,12 +168,15 @@ function resize() {
     offsetX = (cw - WORLD.w * scale) / 2;
     offsetY = (ch - WORLD.h * scale) / 2;
     UI.thrustBtn.r = Math.max(48, ch * 0.11);
+    UI.thrustBtn.r = Math.min(UI.thrustBtn.r, (cw - 72) / 4);   // rev 5: never let GEAR and THRUST overlap in portrait
     UI.thrustBtn.x = cw - UI.thrustBtn.r - 24;
-    UI.thrustBtn.y = ch - UI.thrustBtn.r - 20;
+    // rev 5: moved up toward the top, below the pause button and clear of the header
+    const btnTop = Math.max(TUNING.headerHeight + 32 + 22, 40) + 12;
+    UI.thrustBtn.y = btnTop + UI.thrustBtn.r;
     UI.pauseBtn.r = 22; UI.pauseBtn.x = cw - 34; UI.pauseBtn.y = TUNING.headerHeight + 32;
     UI.gearBtn.r = UI.thrustBtn.r;
     UI.gearBtn.x = UI.gearBtn.r + 24;
-    UI.gearBtn.y = ch - UI.gearBtn.r - 20;
+    UI.gearBtn.y = UI.thrustBtn.y;
 }
 window.addEventListener('resize', resize);
 resize();
@@ -477,7 +481,7 @@ let taxi = null, currentLevel = null, passenger = null, floatingTexts = [];
 const TAXI_HW = 21;     // half width
 const TAXI_TOP = 12;    // body top above centre
 const LEGS_UP = 11;     // body bottom
-const LEGS_DOWN = 25;   // legs bottom (rev 4: angled legs, slightly longer)
+const LEGS_DOWN = 21.25; // legs bottom (rev 5: 15% shorter than rev 4 = 25 x 0.85)
 const SAFE_VY = 75, SAFE_VX = 50;
 let particles = [];
 
@@ -1292,10 +1296,13 @@ function update(dt) {
     checkWormhole();
 
     for (let i = floatingTexts.length - 1; i >= 0; i--) { const ft = floatingTexts[i]; ft.y -= 30 * dt; ft.life -= dt; if (ft.life <= 0) floatingTexts.splice(i, 1); }
-    for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; p.life -= dt; if (p.life <= 0) particles.splice(i, 1); }
+    stepParticles(dt);
     Tilt.update();
 }
 
+function stepParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; p.life -= dt; if (p.life <= 0) particles.splice(i, 1); }
+}
 const REFUEL_RATE = TUNING.refuelRate;
 
 function fareCountFor(idx) {
@@ -1421,11 +1428,16 @@ function checkFareStrike() {
 
 function crash(reason) {
     if (G.state !== 'playing') return;
-    G.crashMsg = reason; G.shake = 16; G.lives--;
+    G.crashMsg = reason; G.shake = 16; G.lives--; G.finalCrash = false; G.crashAge = 0;
+    G.crashPos = { x: taxi.x, y: taxi.y };
     G.levelCrashes = (G.levelCrashes || 0) + 1; G.sameLevelRetry = true;
     burst(taxi.x, taxi.y, 40, ['#ffb347', '#ff5e3a', '#fff3b0', '#ff2e63'], 220);
     if (typeof sfx === 'function') sfx('crash');
-    if (G.lives <= 0) { endRun('gameover'); }
+    if (G.lives <= 0) {
+        // rev 5: last cab - stay on the crash so the explosion is seen for 2 s, then game over / initials
+        G.state = 'crashed'; G.finalCrash = true; G.crashAge = 0;
+        setTimeout(() => { if (G.state === 'crashed' && G.finalCrash) { G.finalCrash = false; endRun('gameover'); } }, 2000);
+    }
     else {
         G.state = 'crashed';
         setTimeout(() => { if (G.state === 'crashed') { G.score = G.levelStartScore || 0; initLevel(G.levelIndex); beginCalibration(); } }, 1500);
@@ -1565,117 +1577,567 @@ function drawNeonRect(ctx, x, y, w, h, color, glow = 10) {
     ctx.restore();
 }
 
+// rev 5: modern high-res DeLorean-style hover taxi (35B draft, reviewed and fixed)
 function drawTaxi(ctx) {
-    // DeLorean-style hover car (Back to the Future Part II): low brushed-steel wedge,
-    // dark canopy, gull-wing seam, rear louvres, blue-white flux vents, folding wheels.
     const face = taxi.face || 1;
     const gear = taxi.gearAnim === undefined ? (taxi.gearDown ? 1 : 0) : taxi.gearAnim;
+
     ctx.save();
     ctx.translate(taxi.x, taxi.y);
     ctx.rotate(taxi.angle || 0);
-    ctx.scale(face * 1.25, 1.25);   // drawn in local units; body spans about -19..19 -> 42 wide
+    ctx.scale(face * 1.25, 1.25);
 
-    // hover glow under the car when the wheels are tucked
+    // ââ Hover glow under car when gear is tucked ââ
     if (gear < 0.95) {
-        const hg = ctx.createRadialGradient(0, 11, 0, 0, 11, 20);
-        hg.addColorStop(0, `rgba(90, 200, 255, ${0.55 * (1 - gear)})`);
+        const glowAlpha = 0.6 * (1 - gear);
+        const hg = ctx.createRadialGradient(0, 10, 0, 0, 10, 22);
+        hg.addColorStop(0, `rgba(90, 200, 255, ${glowAlpha})`);
+        hg.addColorStop(0.5, `rgba(50, 150, 255, ${glowAlpha * 0.5})`);
         hg.addColorStop(1, 'rgba(40, 120, 255, 0)');
         ctx.fillStyle = hg;
-        ctx.fillRect(-22, 5, 44, 14);
+        ctx.beginPath();
+        ctx.ellipse(0, 10, 22, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
     }
 
-    // rev 4: lunar-lander style legs, angled outward and slightly longer.
-    // Local units (taxi drawn at 1.25x): hips under the body, feet splay outward as the gear drops.
+    // ââ Landing legs (15% shorter, metallic gradient strokes) ââ
+    // LEGS_DOWN = 21.25 world units. Local y = LEGS_DOWN / 1.25 = 17.0
+    // Foot pad bottom must sit at local y = 17.0 when gear = 1
     {
-        const L = TUNING.gearLegLength / 1.25, SP = TUNING.gearSplay / 1.25;
+        const hipY = 5.5;
+        const footPadH = 2.0;
+        // When gear=1, foot pad center y = 17.0 - footPadH/2 = 16.0
+        const footYDown = 17.0 - footPadH / 2;
+        const footYTuck = 7.0;
+        const splay = 4.0;
+
         for (const s of [-1, 1]) {
-            const hipX = s * 10, hipY = 5.5;
-            const footX = s * (10 + 2 + SP * gear);
-            const footY = 7.5 + (LEGS_DOWN / 1.25 - 1.2 - 7.5) * gear;   // tucked: just under the body; down: at the collision bottom
-            ctx.strokeStyle = '#aab2bc'; ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.moveTo(hipX, hipY); ctx.lineTo(footX, footY); ctx.stroke();
-            // diagonal brace
-            ctx.strokeStyle = '#7d858f'; ctx.lineWidth = 0.9;
-            ctx.beginPath(); ctx.moveTo(s * 3.5, 6.3); ctx.lineTo((hipX + footX) / 2, (hipY + footY) / 2); ctx.stroke();
-            // foot pad
+            const hipX = s * 10;
+            const footX = s * (10 + 1.5 + splay * gear);
+            const footY = footYTuck + (footYDown - footYTuck) * gear;
+
+            // Main leg strut with metallic gradient
+            const legGrad = ctx.createLinearGradient(hipX, hipY, footX, footY);
+            legGrad.addColorStop(0, '#d0d5dc');
+            legGrad.addColorStop(0.3, '#a8b0b8');
+            legGrad.addColorStop(0.7, '#8a929c');
+            legGrad.addColorStop(1, '#6b737d');
+            ctx.strokeStyle = legGrad;
+            ctx.lineWidth = 1.8;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(hipX, hipY);
+            ctx.lineTo(footX, footY);
+            ctx.stroke();
+
+            // Diagonal brace
+            const braceGrad = ctx.createLinearGradient(s * 3.5, 6.3, (hipX + footX) / 2, (hipY + footY) / 2);
+            braceGrad.addColorStop(0, '#9aa2ac');
+            braceGrad.addColorStop(1, '#6e767f');
+            ctx.strokeStyle = braceGrad;
+            ctx.lineWidth = 1.0;
+            ctx.beginPath();
+            ctx.moveTo(s * 3.5, 6.3);
+            ctx.lineTo((hipX + footX) / 2, (hipY + footY) / 2);
+            ctx.stroke();
+
+            // Hip joint (round)
+            ctx.beginPath();
+            ctx.arc(hipX, hipY, 1.2, 0, Math.PI * 2);
+            const jointGrad = ctx.createRadialGradient(hipX - 0.3, hipY - 0.3, 0, hipX, hipY, 1.2);
+            jointGrad.addColorStop(0, '#e8ecf0');
+            jointGrad.addColorStop(1, '#7a8290');
+            ctx.fillStyle = jointGrad;
+            ctx.fill();
+
+            // Foot pad with shading
             ctx.save();
             ctx.translate(footX, footY);
-            ctx.rotate(s * 0.25 * gear);
-            ctx.fillStyle = '#2a2d33'; ctx.fillRect(-4.2, -1.1, 8.4, 2.2);
-            ctx.fillStyle = gear > 0.5 ? '#d7dde3' : '#666'; ctx.fillRect(-4.2, -1.1, 8.4, 0.7);
+            ctx.rotate(s * 0.2 * gear);
+
+            // Pad body
+            const padGrad = ctx.createLinearGradient(0, -footPadH / 2, 0, footPadH / 2);
+            padGrad.addColorStop(0, '#4a4f56');
+            padGrad.addColorStop(0.4, '#2a2d33');
+            padGrad.addColorStop(1, '#1a1c20');
+            ctx.fillStyle = padGrad;
+            ctx.beginPath();
+            ctx.roundRect(-4.5, -footPadH / 2, 9, footPadH, 0.8);
+            ctx.fill();
+
+            // Pad top highlight
+            ctx.fillStyle = gear > 0.5 ? 'rgba(220, 230, 240, 0.7)' : 'rgba(120, 120, 130, 0.5)';
+            ctx.beginPath();
+            ctx.roundRect(-4.0, -footPadH / 2, 8, 0.8, 0.4);
+            ctx.fill();
+
+            // Ankle joint
+            ctx.beginPath();
+            ctx.arc(0, -footPadH / 2 - 0.5, 0.9, 0, Math.PI * 2);
+            const ankleGrad = ctx.createRadialGradient(-0.2, -footPadH / 2 - 0.7, 0, 0, -footPadH / 2 - 0.5, 0.9);
+            ankleGrad.addColorStop(0, '#dde2e8');
+            ankleGrad.addColorStop(1, '#8a9099');
+            ctx.fillStyle = ankleGrad;
+            ctx.fill();
+
             ctx.restore();
         }
     }
 
-    // thrust flame downward from the belly
+    // ââ Thrust flame downward from belly ââ
     if (input.thrust && G.fuel > 0 && G.state === 'playing') {
-        const fl = 12 + Math.random() * 9;
-        const fg = ctx.createLinearGradient(0, 8, 0, 8 + fl);
-        fg.addColorStop(0, 'rgba(220, 245, 255, 0.95)'); fg.addColorStop(0.5, 'rgba(80, 180, 255, 0.7)'); fg.addColorStop(1, 'rgba(40, 80, 255, 0)');
-        ctx.fillStyle = fg;
-        ctx.beginPath(); ctx.moveTo(-6, 8); ctx.lineTo(6, 8); ctx.lineTo(0, 8 + fl); ctx.closePath(); ctx.fill();
+        const fl = 14 + Math.random() * 10;
+        const flicker = 0.85 + Math.random() * 0.15;
+
+        // Outer flame (blue)
+        const fgOuter = ctx.createLinearGradient(0, 7.5, 0, 7.5 + fl);
+        fgOuter.addColorStop(0, `rgba(180, 230, 255, ${0.9 * flicker})`);
+        fgOuter.addColorStop(0.3, `rgba(80, 170, 255, ${0.7 * flicker})`);
+        fgOuter.addColorStop(0.7, `rgba(50, 100, 255, ${0.4 * flicker})`);
+        fgOuter.addColorStop(1, 'rgba(30, 60, 200, 0)');
+        ctx.fillStyle = fgOuter;
+        ctx.beginPath();
+        ctx.moveTo(-7, 7.5);
+        ctx.quadraticCurveTo(-4, 7.5 + fl * 0.6, 0, 7.5 + fl);
+        ctx.quadraticCurveTo(4, 7.5 + fl * 0.6, 7, 7.5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Inner core (white-hot)
+        const flInner = fl * 0.6;
+        const fgInner = ctx.createLinearGradient(0, 7.5, 0, 7.5 + flInner);
+        fgInner.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        fgInner.addColorStop(0.4, 'rgba(200, 240, 255, 0.7)');
+        fgInner.addColorStop(1, 'rgba(100, 180, 255, 0)');
+        ctx.fillStyle = fgInner;
+        ctx.beginPath();
+        ctx.moveTo(-3, 7.5);
+        ctx.quadraticCurveTo(-1.5, 7.5 + flInner * 0.7, 0, 7.5 + flInner);
+        ctx.quadraticCurveTo(1.5, 7.5 + flInner * 0.7, 3, 7.5);
+        ctx.closePath();
+        ctx.fill();
     }
 
-    // body: low wedge, nose to the right
-    const body = () => {
+    // ââ Body: low wedge with smooth curves, nose to the right ââ
+    const bodyPath = () => {
         ctx.beginPath();
-        ctx.moveTo(-19, 6.5);     // rear bottom
-        ctx.lineTo(19, 6.5);      // nose bottom
-        ctx.lineTo(19.5, 2.5);    // nose front
-        ctx.lineTo(12, -1.5);     // hood
-        ctx.lineTo(4, -7.5);      // windscreen base
-        ctx.lineTo(-8, -8.5);     // roof
-        ctx.lineTo(-15, -5.5);    // rear deck
-        ctx.lineTo(-19.5, -3);    // tail top
+        ctx.moveTo(-19, 6.5);
+        // Bottom edge (slight curve)
+        ctx.lineTo(18.5, 6.5);
+        // Nose front - smooth curve up
+        ctx.quadraticCurveTo(19.5, 5.5, 19.5, 2.5);
+        // Hood - smooth curve
+        ctx.quadraticCurveTo(16, -0.5, 12, -1.5);
+        // Windscreen rise
+        ctx.quadraticCurveTo(8, -5.5, 4, -7.5);
+        // Roof - gentle curve
+        ctx.quadraticCurveTo(-2, -9.0, -8, -8.5);
+        // Rear deck slope
+        ctx.quadraticCurveTo(-12, -7.5, -15, -5.5);
+        // Tail top curve
+        ctx.quadraticCurveTo(-18, -4.5, -19.5, -3);
+        // Tail bottom
+        ctx.quadraticCurveTo(-19.8, 1.5, -19, 6.5);
         ctx.closePath();
     };
-    const bg = ctx.createLinearGradient(0, -9, 0, 7);
-    bg.addColorStop(0, '#f4f6f8'); bg.addColorStop(0.35, '#c3c9d0'); bg.addColorStop(0.7, '#8d959e'); bg.addColorStop(1, '#5b626b');
-    ctx.save();
-    ctx.shadowBlur = 8; ctx.shadowColor = 'rgba(150, 210, 255, 0.7)';
-    ctx.fillStyle = bg; body(); ctx.fill();
-    ctx.restore();
-    // brushed steel lines
-    ctx.save(); body(); ctx.clip();
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 0.5;
-    for (let y = -7; y < 6; y += 1.6) { ctx.beginPath(); ctx.moveTo(-20, y); ctx.lineTo(20, y + 0.3); ctx.stroke(); }
-    // black lower rocker trim
-    ctx.fillStyle = '#141414'; ctx.fillRect(-20, 4.2, 40, 2.6);
-    // rear louvres on the engine deck
-    ctx.fillStyle = '#1a1a1a';
-    for (let i = 0; i < 4; i++) ctx.fillRect(-17.5 + i * 2.1, -5.2 + i * 0.25, 1.1, 3.2);
-    ctx.restore();
-    ctx.strokeStyle = 'rgba(20,20,25,0.8)'; ctx.lineWidth = 0.7; body(); ctx.stroke();
 
-    // canopy: dark tinted glass
-    ctx.fillStyle = '#151a24';
+    // Body fill with brushed steel gradient
+    const bg = ctx.createLinearGradient(0, -10, 0, 7);
+    bg.addColorStop(0, '#f8faf0');
+    bg.addColorStop(0.2, '#e0e4ea');
+    bg.addColorStop(0.4, '#c3c9d0');
+    bg.addColorStop(0.65, '#9aa2ab');
+    bg.addColorStop(0.85, '#7a838d');
+    bg.addColorStop(1, '#5b626b');
+
+    ctx.save();
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = 'rgba(150, 210, 255, 0.5)';
+    ctx.fillStyle = bg;
+    bodyPath();
+    ctx.fill();
+    ctx.restore();
+
+    // ââ Body details (clipped to body shape) ââ
+    ctx.save();
+    bodyPath();
+    ctx.clip();
+
+    // Brushed steel horizontal lines
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+    ctx.lineWidth = 0.4;
+    for (let y = -8; y < 6; y += 1.4) {
+        ctx.beginPath();
+        ctx.moveTo(-20, y);
+        ctx.lineTo(20, y + 0.2);
+        ctx.stroke();
+    }
+
+    // Subtle specular highlight along upper body
+    const specGrad = ctx.createLinearGradient(-15, -8, 10, -3);
+    specGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    specGrad.addColorStop(0.3, 'rgba(255, 255, 255, 0.25)');
+    specGrad.addColorStop(0.6, 'rgba(255, 255, 255, 0.35)');
+    specGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = specGrad;
     ctx.beginPath();
-    ctx.moveTo(3.6, -6.8); ctx.lineTo(-7.6, -7.8); ctx.lineTo(-10.5, -3.2); ctx.lineTo(7.5, -2.6);
-    ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(160, 220, 255, 0.55)'; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.moveTo(-14, -6);
+    ctx.quadraticCurveTo(0, -7.5, 10, -2);
+    ctx.lineTo(10, -0.5);
+    ctx.quadraticCurveTo(0, -5.5, -14, -4.5);
+    ctx.closePath();
+    ctx.fill();
 
-    // gull-wing door seam, with a hint of the door edge
-    ctx.strokeStyle = 'rgba(30, 30, 35, 0.9)'; ctx.lineWidth = 0.7;
-    ctx.beginPath(); ctx.moveTo(-9.5, -7.6); ctx.lineTo(-10.2, 4.2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(3.2, -7.2); ctx.lineTo(3.6, 4.2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-9.8, -1.2); ctx.lineTo(3.4, -0.8); ctx.stroke();
+    // Black lower rocker trim
+    const trimGrad = ctx.createLinearGradient(0, 4.0, 0, 6.8);
+    trimGrad.addColorStop(0, '#1a1a1a');
+    trimGrad.addColorStop(0.5, '#0d0d0d');
+    trimGrad.addColorStop(1, '#1a1a1a');
+    ctx.fillStyle = trimGrad;
+    ctx.fillRect(-20, 4.2, 40, 2.6);
 
-    // tail lights: red band across the rear
-    ctx.fillStyle = '#ff2a2a'; ctx.fillRect(-19.6, -2.4, 1.8, 2.2);
+    // Rear louvres on engine deck
+    for (let i = 0; i < 5; i++) {
+        const lx = -17.5 + i * 1.9;
+        const ly = -5.0 + i * 0.2;
+        const lGrad = ctx.createLinearGradient(lx, ly, lx + 1.0, ly + 3.0);
+        lGrad.addColorStop(0, '#2a2a2a');
+        lGrad.addColorStop(0.5, '#111111');
+        lGrad.addColorStop(1, '#1e1e1e');
+        ctx.fillStyle = lGrad;
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, 1.0, 3.0, 0.3);
+        ctx.fill();
+    }
 
-    // flux vents at the rear: blue-white glow, brighter under thrust
-    const hot = input.thrust && G.fuel > 0 ? 1 : 0.55;
-    ctx.save();
-    ctx.shadowBlur = 10 * hot; ctx.shadowColor = '#8fd8ff';
-    ctx.fillStyle = `rgba(190, 235, 255, ${hot})`;
-    ctx.fillRect(-19.2, 0.4, 3.2, 1.3);
-    ctx.fillRect(-19.2, 2.2, 3.2, 1.3);
     ctx.restore();
 
-    // small TAXI roof sign
-    ctx.fillStyle = '#f7f7f7'; ctx.fillRect(-6, -11.2, 9, 2.8);
-    ctx.fillStyle = '#111'; ctx.font = 'bold 2.4px monospace'; ctx.textAlign = 'center'; ctx.fillText('TAXI', -1.5, -9);
+    // Body outline - smooth anti-aliased stroke
+    ctx.strokeStyle = 'rgba(20, 20, 25, 0.7)';
+    ctx.lineWidth = 0.6;
+    ctx.lineJoin = 'round';
+    bodyPath();
+    ctx.stroke();
 
+    // ââ Canopy: dark tinted glass with reflection ââ
+    ctx.beginPath();
+    ctx.moveTo(3.6, -6.8);
+    ctx.quadraticCurveTo(-2, -8.2, -7.6, -7.8);
+    ctx.quadraticCurveTo(-9.5, -6.0, -10.5, -3.2);
+    ctx.lineTo(7.5, -2.6);
+    ctx.quadraticCurveTo(5.5, -5.0, 3.6, -6.8);
+    ctx.closePath();
+
+    const canopyGrad = ctx.createLinearGradient(-10, -8, 7, -2);
+    canopyGrad.addColorStop(0, '#0a0e16');
+    canopyGrad.addColorStop(0.4, '#151a24');
+    canopyGrad.addColorStop(0.7, '#1a2030');
+    canopyGrad.addColorStop(1, '#0f1420');
+    ctx.fillStyle = canopyGrad;
+    ctx.fill();
+
+    // Canopy reflection highlight
+    ctx.beginPath();
+    ctx.moveTo(1, -7.0);
+    ctx.quadraticCurveTo(-3, -7.5, -6, -6.5);
+    ctx.lineTo(-5, -5.0);
+    ctx.quadraticCurveTo(-2, -5.8, 1, -5.5);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(140, 200, 255, 0.12)';
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(160, 220, 255, 0.5)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(3.6, -6.8);
+    ctx.quadraticCurveTo(-2, -8.2, -7.6, -7.8);
+    ctx.quadraticCurveTo(-9.5, -6.0, -10.5, -3.2);
+    ctx.lineTo(7.5, -2.6);
+    ctx.quadraticCurveTo(5.5, -5.0, 3.6, -6.8);
+    ctx.closePath();
+    ctx.stroke();
+
+    // ââ Gull-wing door seam ââ
+    ctx.strokeStyle = 'rgba(30, 30, 35, 0.85)';
+    ctx.lineWidth = 0.6;
+    ctx.lineCap = 'round';
+    // Front seam
+    ctx.beginPath();
+    ctx.moveTo(3.2, -7.0);
+    ctx.quadraticCurveTo(3.4, -1.5, 3.5, 4.2);
+    ctx.stroke();
+    // Rear seam
+    ctx.beginPath();
+    ctx.moveTo(-9.5, -7.4);
+    ctx.quadraticCurveTo(-9.8, -1.5, -10.1, 4.2);
+    ctx.stroke();
+    // Bottom horizontal seam
+    ctx.beginPath();
+    ctx.moveTo(-9.8, -1.0);
+    ctx.quadraticCurveTo(-3, -0.6, 3.4, -0.8);
+    ctx.stroke();
+
+    // ââ Tail lights: red band across the rear ââ
+    const tailGrad = ctx.createLinearGradient(-19.6, -2.5, -19.6, 0.2);
+    tailGrad.addColorStop(0, '#ff4444');
+    tailGrad.addColorStop(0.5, '#ff1a1a');
+    tailGrad.addColorStop(1, '#cc0000');
+    ctx.fillStyle = tailGrad;
+    ctx.beginPath();
+    ctx.roundRect(-19.6, -2.5, 1.8, 2.5, 0.4);
+    ctx.fill();
+
+    // Tail light glow
+    ctx.save();
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = 'rgba(255, 40, 40, 0.8)';
+    ctx.fillStyle = 'rgba(255, 60, 60, 0.4)';
+    ctx.beginPath();
+    ctx.roundRect(-19.4, -2.2, 1.4, 1.9, 0.3);
+    ctx.fill();
+    ctx.restore();
+
+    // ââ Flux vents at rear: blue-white glow ââ
+    const hot = input.thrust && G.fuel > 0 ? 1.0 : 0.5;
+    ctx.save();
+    ctx.shadowBlur = 12 * hot;
+    ctx.shadowColor = `rgba(140, 220, 255, ${hot})`;
+
+    // Upper vent
+    const ventGrad1 = ctx.createLinearGradient(-19.2, 0.4, -16, 0.4);
+    ventGrad1.addColorStop(0, `rgba(200, 240, 255, ${hot})`);
+    ventGrad1.addColorStop(0.5, `rgba(140, 210, 255, ${hot * 0.8})`);
+    ventGrad1.addColorStop(1, `rgba(80, 160, 255, ${hot * 0.3})`);
+    ctx.fillStyle = ventGrad1;
+    ctx.beginPath();
+    ctx.roundRect(-19.2, 0.4, 3.2, 1.3, 0.3);
+    ctx.fill();
+
+    // Lower vent
+    const ventGrad2 = ctx.createLinearGradient(-19.2, 2.2, -16, 2.2);
+    ventGrad2.addColorStop(0, `rgba(200, 240, 255, ${hot})`);
+    ventGrad2.addColorStop(0.5, `rgba(140, 210, 255, ${hot * 0.8})`);
+    ventGrad2.addColorStop(1, `rgba(80, 160, 255, ${hot * 0.3})`);
+    ctx.fillStyle = ventGrad2;
+    ctx.beginPath();
+    ctx.roundRect(-19.2, 2.2, 3.2, 1.3, 0.3);
+    ctx.fill();
+    ctx.restore();
+
+    // ââ Small white TAXI roof sign ââ
+    const signGrad = ctx.createLinearGradient(-6, -11.2, -6, -8.4);
+    signGrad.addColorStop(0, '#ffffff');
+    signGrad.addColorStop(0.5, '#f0f2f4');
+    signGrad.addColorStop(1, '#d8dce0');
+    ctx.fillStyle = signGrad;
+    ctx.beginPath();
+    ctx.roundRect(-6, -11.2, 9, 2.8, 0.6);
+    ctx.fill();
+
+    // Sign border
+    ctx.strokeStyle = 'rgba(100, 110, 120, 0.5)';
+    ctx.lineWidth = 0.3;
+    ctx.beginPath();
+    ctx.roundRect(-6, -11.2, 9, 2.8, 0.6);
+    ctx.stroke();
+
+    ctx.fillStyle = '#111';
+    ctx.font = 'bold 2.4px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('TAXI', -1.5, -9.8);
+
+    ctx.restore();
+}
+
+
+// ============================================================
+// TASK B: Methane fuelling station decoration
+// ============================================================
+
+function drawMethaneStation(ctx, p, t) {
+    const pw = p.w || 110;
+    // Place tank at the left end of the pad, slightly behind
+    const tankX = p.x - pw / 2 + 8;
+    const tankBaseY = p.y - 5; // top of pad rect
+    const tankH = 32;
+    const tankW = 7;
+
+    ctx.save();
+
+    // ââ Cryo tank body ââ
+    const tankTopY = tankBaseY - tankH;
+
+    // Tank gradient (white/steel)
+    const tankGrad = ctx.createLinearGradient(tankX - tankW / 2, 0, tankX + tankW / 2, 0);
+    tankGrad.addColorStop(0, '#b8bcc4');
+    tankGrad.addColorStop(0.3, '#e8eaee');
+    tankGrad.addColorStop(0.5, '#f4f5f7');
+    tankGrad.addColorStop(0.7, '#e0e3e8');
+    tankGrad.addColorStop(1, '#a0a6ae');
+
+    // Tank body with rounded top
+    ctx.beginPath();
+    ctx.moveTo(tankX - tankW / 2, tankBaseY);
+    ctx.lineTo(tankX - tankW / 2, tankTopY + tankW / 2);
+    ctx.arc(tankX, tankTopY + tankW / 2, tankW / 2, Math.PI, 0);
+    ctx.lineTo(tankX + tankW / 2, tankBaseY);
+    ctx.closePath();
+    ctx.fillStyle = tankGrad;
+    ctx.fill();
+
+    // Tank outline
+    ctx.strokeStyle = 'rgba(80, 90, 100, 0.6)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+
+    // ââ Thin bands around tank ââ
+    ctx.strokeStyle = 'rgba(60, 70, 80, 0.4)';
+    ctx.lineWidth = 0.6;
+    for (let i = 1; i <= 3; i++) {
+        const bandY = tankTopY + tankH * (i / 4);
+        ctx.beginPath();
+        ctx.moveTo(tankX - tankW / 2 - 0.3, bandY);
+        ctx.lineTo(tankX + tankW / 2 + 0.3, bandY);
+        ctx.stroke();
+    }
+
+    // ââ Frost patches near bottom ââ
+    ctx.save();
+    ctx.globalAlpha = 0.55;
+    const frostGrad = ctx.createLinearGradient(tankX, tankBaseY - 10, tankX, tankBaseY);
+    frostGrad.addColorStop(0, 'rgba(200, 230, 255, 0)');
+    frostGrad.addColorStop(0.5, 'rgba(200, 230, 255, 0.4)');
+    frostGrad.addColorStop(1, 'rgba(180, 220, 255, 0.6)');
+    ctx.fillStyle = frostGrad;
+    ctx.beginPath();
+    ctx.ellipse(tankX, tankBaseY - 4, tankW / 2 + 1, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Small frost wisps
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = '#c8e8ff';
+    ctx.beginPath();
+    ctx.ellipse(tankX - 2, tankBaseY - 2, 1.5, 0.8, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(tankX + 2.5, tankBaseY - 5, 1.2, 0.6, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // ââ "LCH4" marking ââ
+    ctx.save();
+    ctx.fillStyle = 'rgba(30, 60, 120, 0.7)';
+    ctx.font = 'bold 3.5px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('LCH4', tankX, tankTopY + tankH * 0.35);
+    ctx.restore();
+
+    // ââ Umbilical / fuel arm reaching toward pad ââ
+    const hoseStartX = tankX + tankW / 2;
+    const hoseStartY = tankBaseY - tankH * 0.3;
+    const hoseEndX = p.x - pw * 0.15;
+    const hoseEndY = p.y - 3;
+
+    ctx.strokeStyle = 'rgba(100, 120, 140, 0.7)';
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hoseStartX, hoseStartY);
+    ctx.bezierCurveTo(
+        hoseStartX + 10, hoseStartY + 2,
+        hoseEndX - 8, hoseEndY - 4,
+        hoseEndX, hoseEndY
+    );
+    ctx.stroke();
+
+    // Hose highlight
+    ctx.strokeStyle = 'rgba(180, 210, 240, 0.3)';
+    ctx.lineWidth = 0.4;
+    ctx.beginPath();
+    ctx.moveTo(hoseStartX, hoseStartY - 0.5);
+    ctx.bezierCurveTo(
+        hoseStartX + 10, hoseStartY + 1.5,
+        hoseEndX - 8, hoseEndY - 4.5,
+        hoseEndX, hoseEndY - 0.5
+    );
+    ctx.stroke();
+
+    // Nozzle at end
+    ctx.fillStyle = 'rgba(80, 100, 120, 0.8)';
+    ctx.beginPath();
+    ctx.arc(hoseEndX, hoseEndY, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ââ Rising vent wisp (animated with t) ââ
+    ctx.save();
+    ctx.globalAlpha = 0.2 + 0.1 * Math.sin(t * 1.5);
+    const wispBaseX = tankX;
+    const wispBaseY = tankTopY - 2;
+
+    for (let i = 0; i < 3; i++) {
+        const phase = t * 0.8 + i * 2.1;
+        const wispY = wispBaseY - 4 - i * 5 - (Math.sin(phase) * 2);
+        const wispX = wispBaseX + Math.sin(phase * 1.3) * 2;
+        const wispSize = 1.5 + i * 0.5 + Math.sin(phase * 0.7) * 0.5;
+        const alpha = (0.25 - i * 0.07) * (0.7 + 0.3 * Math.sin(phase));
+
+        ctx.globalAlpha = Math.max(0, alpha);
+        const wGrad = ctx.createRadialGradient(wispX, wispY, 0, wispX, wispY, wispSize);
+        wGrad.addColorStop(0, 'rgba(200, 235, 255, 0.6)');
+        wGrad.addColorStop(1, 'rgba(180, 220, 255, 0)');
+        ctx.fillStyle = wGrad;
+        ctx.beginPath();
+        ctx.ellipse(wispX, wispY, wispSize, wispSize * 1.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+
+    ctx.restore();
+}
+
+function drawExplosion(ctx) {
+    // rev 5: expanding fireball + flying debris where the cab was
+    const c = G.crashPos || { x: taxi.x, y: taxi.y };
+    const age = G.crashAge || 0;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    if (age < 1.4) {
+        const R = 14 + Math.min(age, 0.5) * 100;
+        const fade = Math.max(0, 1 - age / 1.4);
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+        g.addColorStop(0, 'rgba(255, 250, 220, ' + (0.95 * fade) + ')');
+        g.addColorStop(0.35, 'rgba(255, 170, 50, ' + (0.85 * fade) + ')');
+        g.addColorStop(0.7, 'rgba(255, 70, 30, ' + (0.55 * fade) + ')');
+        g.addColorStop(1, 'rgba(120, 20, 10, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+    }
+    if (age < 1.8) {
+        const fade = Math.max(0, 1 - age / 1.8);
+        const bits = [[-14, -3, 9, 3, '#c3c9d0'], [8, -5, 7, 3, '#e0e4ea'], [-4, 2, 6, 2.5, '#8d959e'], [15, 1, 4, 2, '#ff2a2a'], [-9, 6, 2, 7, '#aab2bc'], [10, 6, 2, 7, '#aab2bc']];
+        bits.forEach((b, i) => {
+            const ang = -Math.PI * 0.85 + i * 0.55;
+            const sp = 55 + (i % 3) * 25;
+            const x = Math.cos(ang) * sp * age, y = Math.sin(ang) * sp * age + 70 * age * age;
+            ctx.save();
+            ctx.globalAlpha = fade;
+            ctx.translate(x, y); ctx.rotate(ang + age * (i % 2 ? 7 : -6));
+            ctx.fillStyle = b[4]; ctx.fillRect(-b[2] / 2, -b[3] / 2, b[2], b[3]);
+            ctx.restore();
+        });
+    }
+    if (age > 0.3) {
+        const s = Math.min(1, (age - 0.3) / 1.2);
+        ctx.globalAlpha = 0.35 * (1 - s * 0.6);
+        ctx.fillStyle = '#555a66';
+        for (let i = 0; i < 4; i++) {
+            ctx.beginPath(); ctx.arc(-12 + i * 8, -8 - s * 26 - i * 3, 6 + s * 10, 0, Math.PI * 2); ctx.fill();
+        }
+    }
     ctx.restore();
 }
 
@@ -2537,7 +2999,7 @@ function render() {
         });
 
         // Fuel Pad
-        if (currentLevel.fuelPad) drawThemedPad(ctx, currentLevel.fuelPad, themeOf(), 'FUEL');
+        if (currentLevel.fuelPad) { drawMethaneStation(ctx, currentLevel.fuelPad, themeTime()); drawThemedPad(ctx, currentLevel.fuelPad, themeOf(), 'FUEL'); }
 
         // Wormhole exit
         if (currentLevel.worm) drawWormhole(ctx, currentLevel.worm, performance.now());
@@ -2629,7 +3091,8 @@ function render() {
 
         // Taxi (DeLorean hover car)
         if (taxi.vx > 8) taxi.face = 1; else if (taxi.vx < -8) taxi.face = -1;
-        drawTaxi(ctx);
+        if (G.state !== 'crashed') drawTaxi(ctx);
+        else drawExplosion(ctx);
         if (input.thrust && G.fuel > 0 && G.state === 'playing' && Math.random() > 0.5) {
             const back = -(taxi.face || 1);
             particles.push({
@@ -2720,7 +3183,7 @@ function render() {
         drawMenuButton(ctx, cw/2, ch/2 + 20, 150, 50, 'RESUME');
         drawMenuButton(ctx, cw/2, ch/2 + 90, 150, 50, 'MENU');
     } else if (G.state === 'crashed') {
-        ctx.fillStyle = 'rgba(255,0,0,0.3)'; ctx.fillRect(0,0,cw,ch);
+        ctx.fillStyle = G.finalCrash ? 'rgba(255,0,0,0.10)' : 'rgba(255,0,0,0.3)'; ctx.fillRect(0,0,cw,ch);
         ctx.font = '40px monospace'; ctx.fillText('CRASHED!', cw/2, ch/2 - 20);
         ctx.font = '20px monospace'; ctx.fillText(G.crashMsg, cw/2, ch/2 + 30);
     } else if (G.state === 'gameover') {
@@ -2753,6 +3216,14 @@ function drawMenuButton(ctx, cx, cy, w, h, text) {
 function loop(now) {
     let dt = (now - G.lastTime) / 1000; G.lastTime = now; dt = Math.min(dt, 0.1);
     tickCalibration(dt);
+    if (G.state === 'crashed') {
+        G.crashAge = (G.crashAge || 0) + dt;
+        if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
+        stepParticles(dt);
+        if (G.crashPos && G.crashAge < 0.9 && Math.random() < 0.5) {
+            burst(G.crashPos.x + (Math.random() - 0.5) * 30, G.crashPos.y + (Math.random() - 0.5) * 20, 3, ['#ffb347', '#ff5e3a', '#fff3b0', '#ff2e63'], 160);
+        }
+    }
     if (G.state === 'playing') { G.accumulator += dt; while (G.accumulator >= PHYSICS_STEP) { update(PHYSICS_STEP); G.accumulator -= PHYSICS_STEP; } }
     render(); requestAnimationFrame(loop);
 }
@@ -2884,8 +3355,10 @@ function drawWalkingPerson(ctx, x, y, phase, paused) {
 function drawStartScreen(ctx, cw, ch) {
     const t = performance.now();
     ctx.textAlign = 'center';
-    drawPixelText(ctx, 'SPACE TAXI', cw / 2 + 2, 14 + 2, 5, '#1a1a55', 'center');
-    drawPixelText(ctx, 'SPACE TAXI', cw / 2, 14, 5, arcadeColor(t), 'center');
+    drawPixelText(ctx, 'STAR CAB', cw / 2 + 2, 14 + 2, 5, '#1a1a55', 'center');
+    drawPixelText(ctx, 'STAR CAB', cw / 2, 14, 5, arcadeColor(t), 'center');
+    ctx.font = '12px monospace'; ctx.fillStyle = '#9fb4d8'; ctx.textAlign = 'center';
+    ctx.fillText('Inspired by Space Taxi (1984)', cw / 2, 57);
     // table on the left half, buttons on the right half
     const leftCx = cw * 0.30, rightCx = cw * 0.74;
     drawHighScoreTable(ctx, leftCx, 66, 2, G.menuHighlightRank === undefined ? -1 : G.menuHighlightRank, t);
