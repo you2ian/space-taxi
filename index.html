@@ -74,7 +74,7 @@ const TUNING = {
         width: 168           // rev 6: open gap in the top boundary line, 2 x the old 84 px opening
     },
     fareStep: 0.25,          // fares count down in 25-cent steps
-    fareDecayScale: 0.9,     // rev 6: fare meter counts down 10% slower
+    fareDecayScale: 0.81,    // rev 7: another 10% slower than rev 6 (0.9 x 0.9)
     gearLegLength: 14.45,    // rev 5: 15% shorter than rev 4 (17)
     gearSplay: 13,           // how far each foot sits outside its hip, local units
     startFareFromLevel: 2,   // from this level on, a fare is already aboard at the start
@@ -111,7 +111,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.6.0",
+    version: "0.7.0",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -120,6 +120,97 @@ const G = {
 };
 
 const input = { thrust: false, steer: 0, keys: {} };
+
+function drawTitleLogo(ctx, cx, cy, t, px) {
+    const text = 'STAR CAB';
+    const introDuration = 2;
+    const introProgress = Math.min(t / introDuration, 1);
+
+    // Ease out cubic
+    const ease = 1 - Math.pow(1 - introProgress, 3);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+
+    // Slide in from right and scale up
+    const slideX = (1 - ease) * 100;
+    const scale = 0.5 + ease * 0.5;
+    ctx.translate(slideX, 0);
+    ctx.scale(scale, scale);
+
+    // Glow effect
+    const glowPulse = 0.7 + 0.3 * Math.sin(t * 2);
+    ctx.shadowBlur = 20 * glowPulse;
+    ctx.shadowColor = `rgba(100, 180, 255, ${0.8 * glowPulse})`;
+
+    // Draw text with gradient
+    const textGrad = ctx.createLinearGradient(-100, 0, 100, 0);
+    textGrad.addColorStop(0, '#a0d0ff');
+    textGrad.addColorStop(0.3, '#ffffff');
+    textGrad.addColorStop(0.5, '#e0f0ff');
+    textGrad.addColorStop(0.7, '#ffffff');
+    textGrad.addColorStop(1, '#a0d0ff');
+
+    drawPixelText(ctx, text, 0, 0, px, textGrad, 'center');
+
+    // Subtitle
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = 'rgba(150, 200, 255, 0.6)';
+    
+
+    ctx.restore();
+}
+
+// rev 7: tilt sensitivity slider, 50%-200%, saved per device. 100% = 15% less sensitive than rev 6.
+const TiltSens = {
+    key: 'starcab_tiltSens', pct: 100, drag: null,
+    load() { try { const v = parseInt(localStorage.getItem(this.key) || '100'); if (v >= 50 && v <= 200) this.pct = v; } catch (e) {} },
+    save() { try { localStorage.setItem(this.key, String(this.pct)); } catch (e) {} },
+    factor() { return 0.85 * this.pct / 100; },
+    setFromX(px) {
+        const sl = UI.sensSlider; if (!sl) return;
+        const f = Math.max(0, Math.min(1, (px - sl.x) / sl.w));
+        this.pct = Math.round((50 + f * 150) / 5) * 5;
+        this.save();
+    },
+    hit(px, py) {
+        const sl = UI.sensSlider; if (!sl) return false;
+        return px >= sl.x - 22 && px <= sl.x + sl.w + 22 && Math.abs(py - sl.y) <= 24;
+    }
+};
+TiltSens.load();
+
+// rev 7: control mode, TILT (default), ARROWS or THUMB PAD, saved per device.
+const ControlMode = {
+    key: 'starcab_controlMode', mode: 'tilt',
+    load() { try { const v = localStorage.getItem(this.key); if (v === 'arrows' || v === 'tilt' || v === 'thumb') this.mode = v; } catch (e) {} },
+    set(m) { this.mode = m; try { localStorage.setItem(this.key, m); } catch (e) {} if (typeof resize === 'function') resize(); },
+    arrows() { return this.mode === 'arrows'; },
+    thumb() { return this.mode === 'thumb'; },
+    hit(px, py) {
+        const m = UI.modeCtl; if (!m) return null;
+        for (const b of m) if (inBox(px, py, b.x, b.y, b.w, b.h)) return b.mode;
+        return null;
+    }
+};
+ControlMode.load();
+
+// rev 7: virtual analogue thumbstick. Base appears where the thumb lands inside the lower-left zone.
+const ThumbPad = {
+    id: null, active: false, baseX: 0, baseY: 0, knobX: 0, value: 0, travel: 64,
+    zone: { x: 0, y: 0, w: 0, h: 0 },
+    inZone(px, py) { const z = this.zone; return px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h; },
+    start(id, px, py) { this.id = id; this.active = true; this.baseX = px; this.baseY = py; this.knobX = px; this.value = 0; },
+    move(px) {
+        if (!this.active) return;
+        const dx = px - this.baseX;
+        this.knobX = this.baseX + Math.max(-this.travel, Math.min(this.travel, dx));
+        const dz = 0.12;
+        const a = Math.min(1, Math.abs(dx) / this.travel);
+        this.value = a <= dz ? 0 : Math.sign(dx) * (a - dz) / (1 - dz);
+    },
+    end() { this.id = null; this.active = false; this.value = 0; }
+};
 
 const Tilt = {
     available: false, neutral: 0, calibrated: false, current: 0, lastEventTime: 0,
@@ -173,16 +264,35 @@ function resize() {
     scale = Math.min(cw / WORLD.w, ch / WORLD.h);
     offsetX = (cw - WORLD.w * scale) / 2;
     offsetY = (ch - WORLD.h * scale) / 2;
-    UI.thrustBtn.r = Math.max(48, ch * 0.11);
-    UI.thrustBtn.r = Math.min(UI.thrustBtn.r, (cw - 72) / 4);   // rev 5: never let GEAR and THRUST overlap in portrait
-    UI.thrustBtn.x = cw - UI.thrustBtn.r - 24;
-    // rev 5: moved up toward the top, below the pause button and clear of the header
-    const btnTop = Math.max(TUNING.headerHeight + 32 + 22, 40) + 12;
-    UI.thrustBtn.y = btnTop + UI.thrustBtn.r;
+    // rev 7: controls back down at the bottom. Left: LEFT/RIGHT arrows with GEAR under them. Right: THRUST, low.
+    const portrait = ch > cw;
+    const m = 12;
+    let ar, gap;
+    if (portrait) { ar = Math.min(46, cw * 0.105); gap = 12; }
+    else { ar = Math.min(38, ch * 0.092); gap = 10; }
+    ar = Math.max(30, ar);
+    UI.leftBtn = UI.leftBtn || { x: 0, y: 0, r: 0, active: false, id: null };
+    UI.rightBtn = UI.rightBtn || { x: 0, y: 0, r: 0, active: false, id: null };
+    UI.leftBtn.r = ar; UI.rightBtn.r = ar;
+    UI.leftBtn.x = m + ar;
+    UI.rightBtn.x = UI.leftBtn.x + 2 * ar + gap;
+    const gr = Math.max(30, ar * 0.95);
+    UI.gearBtn.r = gr;
+    UI.gearBtn.x = ControlMode.arrows() ? (UI.leftBtn.x + UI.rightBtn.x) / 2 : (m + gr + 6);
+    UI.gearBtn.y = ch - m - gr;
+    UI.leftBtn.y = UI.gearBtn.y - gr - gap - ar;
+    UI.rightBtn.y = UI.leftBtn.y;
+    const tr = portrait ? Math.min(58, cw * 0.135) : Math.min(52, ch * 0.125);
+    UI.thrustBtn.r = Math.max(40, tr);
+    UI.thrustBtn.x = cw - m - UI.thrustBtn.r - 6;
+    UI.thrustBtn.y = ch - m - UI.thrustBtn.r;
     UI.pauseBtn.r = 22; UI.pauseBtn.x = cw - 34; UI.pauseBtn.y = TUNING.headerHeight + 32;
-    UI.gearBtn.r = UI.thrustBtn.r;
-    UI.gearBtn.x = UI.gearBtn.r + 24;
-    UI.gearBtn.y = UI.thrustBtn.y;
+    // thumb pad zone: lower left, to the right of GEAR, clear of THRUST
+    const zx = UI.gearBtn.x + gr + 10;
+    const zw = Math.min(portrait ? 190 : 210, UI.thrustBtn.x - UI.thrustBtn.r - 16 - zx);
+    const zh = portrait ? 170 : Math.min(118, ch * 0.30);
+    ThumbPad.zone = { x: zx, y: ch - m - zh, w: Math.max(90, zw), h: zh };
+    ThumbPad.travel = Math.max(44, Math.min(72, ThumbPad.zone.w * 0.36));
 }
 window.addEventListener('resize', resize);
 resize();
@@ -215,7 +325,8 @@ function tryFullscreen() {
     } catch (e) {}
 }
 
-function goMenu() { G.state = 'menu'; UI.thrustBtn.active = false; }
+function goMenu() { G.state = 'menu'; UI.thrustBtn.active = false; releaseArrows(); }
+function releaseArrows() { for (const ab of [UI.leftBtn, UI.rightBtn]) if (ab) { ab.active = false; ab.id = null; } ThumbPad.end(); }
 function inBox(px, py, cx, cy, w, h) { return Math.abs(px - cx) <= w / 2 && Math.abs(py - cy) <= h / 2; }
 
 canvas.addEventListener('pointerdown', e => {
@@ -235,9 +346,15 @@ canvas.addEventListener('pointerdown', e => {
         if (ds < UI.speakerBtn.r + 6) { Voice.toggleMute(); return; }
     }
     if (G.state === 'calibrating') return;
+    if (G.state === 'menu' || G.state === 'paused') {
+        const mm = ControlMode.hit(px, py);
+        if (mm) { ControlMode.set(mm); return; }
+    }
+    if ((G.state === 'menu' || G.state === 'paused') && TiltSens.hit(px, py)) { TiltSens.drag = e.pointerId; TiltSens.setFromX(px); return; }
     if (G.state === 'paused') {
-        if (inBox(px, py, cw/2, ch/2 + 20, 150, 50)) { resumeGame(); return; }
-        if (inBox(px, py, cw/2, ch/2 + 90, 150, 50)) { goMenu(); return; }
+        const compactP = ch < 500;
+        if (inBox(px, py, cw/2, ch/2 + (compactP ? -36 : 20), 150, compactP ? 40 : 50)) { resumeGame(); return; }
+        if (inBox(px, py, cw/2, ch/2 + (compactP ? 12 : 90), 150, compactP ? 40 : 50)) { goMenu(); return; }
     }
     if (G.state === 'gameover' || G.state === 'victory') { goMenu(); return; }
     if (G.state === 'levelselect') {
@@ -267,6 +384,19 @@ canvas.addEventListener('pointerdown', e => {
             if (G.state === 'playing') pauseGame(); else if (G.state === 'paused') resumeGame();
             return;
         }
+        for (const ab of [UI.leftBtn, UI.rightBtn]) {
+            if (ControlMode.arrows() && G.state === 'playing' && ab && Math.hypot(px - ab.x, py - ab.y) < ab.r * 1.2) {
+                ab.active = true; ab.id = e.pointerId;
+                try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+                return;
+            }
+        }
+        if (ControlMode.thumb() && G.state === 'playing' && ThumbPad.id === null && ThumbPad.inZone(px, py)
+            && Math.hypot(px - UI.gearBtn.x, py - UI.gearBtn.y) >= UI.gearBtn.r * 1.15) {
+            ThumbPad.start(e.pointerId, px, py);
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+            return;
+        }
         const dxG = px - UI.gearBtn.x, dyG = py - UI.gearBtn.y;
         if (G.state === 'playing' && Math.sqrt(dxG*dxG + dyG*dyG) < UI.gearBtn.r * 1.15) {
             UI.gearBtn.active = true; UI.gearBtn.id = e.pointerId;
@@ -276,7 +406,7 @@ canvas.addEventListener('pointerdown', e => {
         const dxT = px - UI.thrustBtn.x, dyT = py - UI.thrustBtn.y;
         if (Math.sqrt(dxT*dxT + dyT*dyT) < UI.thrustBtn.r) {
             UI.thrustBtn.active = true; UI.thrustBtn.id = e.pointerId;
-            canvas.setPointerCapture(e.pointerId);
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
         }
     }
 });
@@ -284,6 +414,8 @@ canvas.addEventListener('pointerdown', e => {
 canvas.addEventListener('pointermove', e => {
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    if (TiltSens.drag !== null && e.pointerId === TiltSens.drag) { TiltSens.setFromX(px); return; }
+    if (ThumbPad.active && e.pointerId === ThumbPad.id) { ThumbPad.move(px); return; }
     if (UI.pauseBtn.active && e.pointerId === UI.pauseBtn.id) {
         const dxP = px - UI.pauseBtn.x, dyP = py - UI.pauseBtn.y;
         UI.pauseBtn.active = Math.sqrt(dxP*dxP + dyP*dyP) < UI.pauseBtn.r;
@@ -295,11 +427,17 @@ canvas.addEventListener('pointerup', e => {
     if (e.pointerId === UI.pauseBtn.id) { UI.pauseBtn.active = false; UI.pauseBtn.id = null; }
     if (e.pointerId === UI.thrustBtn.id) { UI.thrustBtn.active = false; UI.thrustBtn.id = null; }
     if (e.pointerId === UI.gearBtn.id) { UI.gearBtn.active = false; UI.gearBtn.id = null; }
+    for (const ab of [UI.leftBtn, UI.rightBtn]) if (ab && e.pointerId === ab.id) { ab.active = false; ab.id = null; }
+    if (e.pointerId === ThumbPad.id) ThumbPad.end();
+    if (e.pointerId === TiltSens.drag) TiltSens.drag = null;
 });
 canvas.addEventListener('pointercancel', e => {
     clearTimeout(G.statsPressTimer);
     if (e.pointerId === UI.thrustBtn.id) { UI.thrustBtn.active = false; UI.thrustBtn.id = null; }
     if (e.pointerId === UI.gearBtn.id) { UI.gearBtn.active = false; UI.gearBtn.id = null; }
+    for (const ab of [UI.leftBtn, UI.rightBtn]) if (ab && e.pointerId === ab.id) { ab.active = false; ab.id = null; }
+    if (e.pointerId === ThumbPad.id) ThumbPad.end();
+    if (e.pointerId === TiltSens.drag) TiltSens.drag = null;
 });
 
 window.addEventListener('deviceorientation', e => {
@@ -316,7 +454,7 @@ function beginCalibration() {
     G.accumulator = 0;
     input.thrust = false; UI.thrustBtn.active = false; UI.thrustBtn.id = null;
 }
-function pauseGame() { if (G.state === 'playing') { G.state = 'paused'; input.thrust = false; UI.thrustBtn.active = false; } }
+function pauseGame() { if (G.state === 'playing') { G.state = 'paused'; input.thrust = false; UI.thrustBtn.active = false; releaseArrows(); } }
 function resumeGame() { if (G.state === 'paused') beginCalibration(); }
 function tickCalibration(dt) {
     if (G.state !== 'calibrating') return;
@@ -940,7 +1078,6 @@ function spawnPassenger() {
     if (pads.length < 2) { passenger = null; return; }
     const isLast = currentLevel.faresDone === currentLevel.fares - 1;
     let aIdx = Math.floor(Math.random() * pads.length);
-    if (taxi && taxi.landed && pads.length > 1) { let guard = 0; while (pads[aIdx].id === taxi.landedPad && guard++ < 20) aIdx = Math.floor(Math.random() * pads.length); }
     let bIdx = Math.floor(Math.random() * pads.length);
     while (aIdx === bIdx) bIdx = Math.floor(Math.random() * pads.length);
     const padA = pads[aIdx], padB = pads[bIdx];
@@ -957,8 +1094,23 @@ function spawnPassenger() {
         upPlease: isLast
     };
     passenger.walkX = passenger.padX;
+    // rev 7: if the cab is already parked on this fare's pad, stand the fare at the far end away from the cab
+    // (never under or touching the cab) and let it walk over and board without a take-off and re-land.
+    if (taxi && taxi.landed && taxi.landedPad === padA.id) placeFareAwayFromCab(passenger, padA);
     priceFare(passenger, passenger.padX, passenger.padY - 20);   // meter starts the moment the fare appears
     if (G.state === 'playing' || G.state === 'calibrating' || G.announceSpawn) Voice.say(TUNING.voice.heyTaxi);
+}
+
+// rev 7: put a fare on the end of the pad farthest from the parked cab, keeping a safe gap from the cab body.
+function placeFareAwayFromCab(p, pad) {
+    const half = (pad.w || 110) / 2;
+    const leftX = pad.x - half + 9, rightX = pad.x + half - 9;
+    const far = (taxi.x <= pad.x) ? rightX : leftX;
+    p.padX = far;
+    p.side = far >= pad.x ? 1 : -1;
+    p.walkX = far;
+    p.state = 'walking';
+    p.spawnedWhileParked = true;
 }
 
 // Level 2+: a fare is already aboard at the start and asks for a pad.
@@ -1015,7 +1167,13 @@ function deliverFare(viaWormhole) {
 // Walking fare: only moves while the taxi is parked on its pad. Meter keeps running.
 function updateWalkingFare(dt) {
     const p = passenger;
-    if (!p || p.state !== 'walking') return;
+    if (!p) return;
+    // rev 7: a waiting fare on the pad where the cab is parked starts walking over by itself
+    if (p.state === 'waiting' && taxi.landed && taxi.landedPad === p.startPadId && G.state === 'playing') {
+        p.state = 'walking';
+        if (p.walkX === undefined) p.walkX = p.padX;
+    }
+    if (p.state !== 'walking') return;
     const parked = taxi.landed && taxi.landedPad === p.startPadId && G.state === 'playing';
     p.walkPaused = !parked;
     if (!parked) return;
@@ -1191,7 +1349,16 @@ function update(dt) {
     let steer = 0;
     if (input.keys['ArrowLeft']) steer -= 1;
     if (input.keys['ArrowRight']) steer += 1;
-    if (steer === 0 && Tilt.available) steer = Tilt.current;
+    if (ControlMode.arrows()) {
+        // ARROWS mode: tilt is ignored completely; the arrow buttons (or keyboard arrows) steer
+        if (UI.leftBtn && UI.leftBtn.active) steer = -1;
+        else if (UI.rightBtn && UI.rightBtn.active) steer = 1;
+    } else if (ControlMode.thumb()) {
+        // THUMB PAD mode: tilt ignored; stick deflection steers proportionally, sensitivity slider applies
+        if (steer === 0 && ThumbPad.active) steer = ThumbPad.value * TiltSens.factor();
+    } else if (steer === 0 && Tilt.available) {
+        steer = Tilt.current * TiltSens.factor();   // TILT mode: default 0.85 of rev 6, times the slider
+    }
     input.steer = steer;
 
     const gravity = tune().gravity, thrustAcc = tune().thrust, steerAcc = 280;
@@ -1518,10 +1685,22 @@ function bounceOffRim(wm, fromInside) {
 function checkFareStrike() {
     if (!passenger || G.state !== 'playing') return;
     if (passenger.state !== 'waiting' && passenger.state !== 'walking') return;
+    if (taxi.landed && taxi.landedPad === passenger.startPadId) {   // rev 7: a cab parked on the fare's own pad never kills it
+        if (passenger.state === 'waiting') { passenger.state = 'walking'; passenger.walkX = passenger.padX; }
+        return;
+    }
     if (passenger.state === 'walking' && taxi.landed) return;   // a fare walking to a parked taxi is never 'hit'
     const fx = passenger.state === 'walking' ? passenger.walkX : passenger.padX;
     const fare = { x: fx - 7, y: passenger.padY - 28, w: 14, h: 28 };
     if (!overlap(taxiBox(taxi), fare)) return;
+    // rev 7: a slow gear-down descent onto the fare's own pad is a landing, not a hit
+    const fpad = currentLevel.pads.find(q => q.id === passenger.startPadId);
+    if (fpad && taxi.gearDown && taxi.vy >= -5 && taxi.vy < TUNING.safeLandVy && Math.abs(taxi.vx) < TUNING.safeLandVx) {
+        const w = fpad.w || 110;
+        const over = taxi.x > fpad.x - w / 2 - 6 && taxi.x < fpad.x + w / 2 + 6;
+        const bottom = taxi.y + LEGS_DOWN;
+        if (over && bottom > fpad.y - 46 && bottom < fpad.y + 8) return;
+    }
     passenger.state = 'lost';
     const val = passenger.fareStart || passenger.fare || 100;
     G.score = Math.max(0, G.score - val);
@@ -1684,6 +1863,7 @@ function drawNeonRect(ctx, x, y, w, h, color, glow = 10) {
 
 // rev 5: modern high-res DeLorean-style hover taxi (35B draft, reviewed and fixed)
 // rev 6: richer DeLorean-style cab (35B draft, reviewed and fixed)
+// rev 7: cab polished from the 35B draft (dark canopy, louvres, rocker trim kept)
 function drawTaxi(ctx) {
     const face = taxi.face || 1;
     const gear = taxi.gearAnim === undefined ? (taxi.gearDown ? 1 : 0) : taxi.gearAnim;
@@ -1693,29 +1873,33 @@ function drawTaxi(ctx) {
     ctx.rotate(taxi.angle || 0);
     ctx.scale(face * 1.25, 1.25);
 
+    // ââ Hover glow (gear tucked) ââââââââââââââââââââââââââââââââââââââââââ
     if (gear < 0.95) {
         const glowAlpha = 0.6 * (1 - gear);
-        const hg = ctx.createRadialGradient(0, 10, 0, 0, 10, 22);
+        const hg = ctx.createRadialGradient(0, 10, 0, 0, 10, 24);
         hg.addColorStop(0, `rgba(90, 200, 255, ${glowAlpha})`);
-        hg.addColorStop(0.5, `rgba(50, 150, 255, ${glowAlpha * 0.5})`);
-        hg.addColorStop(1, 'rgba(40, 120, 255, 0)');
+        hg.addColorStop(0.4, `rgba(60, 160, 255, ${glowAlpha * 0.6})`);
+        hg.addColorStop(0.7, `rgba(40, 130, 255, ${glowAlpha * 0.25})`);
+        hg.addColorStop(1, 'rgba(30, 100, 255, 0)');
         ctx.fillStyle = hg;
         ctx.beginPath();
-        ctx.ellipse(0, 10, 22, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 10, 24, 9, 0, 0, Math.PI * 2);
         ctx.fill();
     }
 
+    // ââ Thruster glow while thrusting âââââââââââââââââââââââââââââââââââââ
     if (input.thrust && G.fuel > 0 && G.state === 'playing') {
-        const tg = ctx.createRadialGradient(0, 7, 0, 0, 7, 14);
-        tg.addColorStop(0, 'rgba(100, 180, 255, 0.45)');
-        tg.addColorStop(0.5, 'rgba(60, 140, 255, 0.2)');
+        const tg = ctx.createRadialGradient(0, 7, 0, 0, 7, 16);
+        tg.addColorStop(0, 'rgba(100, 180, 255, 0.5)');
+        tg.addColorStop(0.4, 'rgba(60, 140, 255, 0.25)');
         tg.addColorStop(1, 'rgba(40, 100, 255, 0)');
         ctx.fillStyle = tg;
         ctx.beginPath();
-        ctx.ellipse(0, 7, 14, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 7, 16, 7, 0, 0, Math.PI * 2);
         ctx.fill();
     }
 
+    // ââ Landing gear ââââââââââââââââââââââââââââââââââââââââââââââââââââââ
     {
         const hipY = 5.5;
         const footPadH = 2.0;
@@ -1728,14 +1912,15 @@ function drawTaxi(ctx) {
             const footX = s * (10 + 1.5 + splay * gear);
             const footY = footYTuck + (footYDown - footYTuck) * gear;
 
-            // Main leg strut
+            // Main leg strut â metallic gradient
             const legGrad = ctx.createLinearGradient(hipX, hipY, footX, footY);
-            legGrad.addColorStop(0, '#e0e5ec');
-            legGrad.addColorStop(0.25, '#b8c0c8');
-            legGrad.addColorStop(0.6, '#8a929c');
-            legGrad.addColorStop(1, '#6b737d');
+            legGrad.addColorStop(0, '#e8ecf2');
+            legGrad.addColorStop(0.2, '#c8d0d8');
+            legGrad.addColorStop(0.5, '#9aa2ac');
+            legGrad.addColorStop(0.8, '#787f8a');
+            legGrad.addColorStop(1, '#5a6068');
             ctx.strokeStyle = legGrad;
-            ctx.lineWidth = 2.0;
+            ctx.lineWidth = 2.2;
             ctx.lineCap = 'round';
             ctx.beginPath();
             ctx.moveTo(hipX, hipY);
@@ -1743,17 +1928,17 @@ function drawTaxi(ctx) {
             ctx.stroke();
 
             // Rim light on leg
-            ctx.strokeStyle = 'rgba(200, 220, 255, 0.35)';
+            ctx.strokeStyle = 'rgba(200, 225, 255, 0.4)';
             ctx.lineWidth = 0.6;
             ctx.beginPath();
-            ctx.moveTo(hipX + s * 0.8, hipY);
-            ctx.lineTo(footX + s * 0.8, footY);
+            ctx.moveTo(hipX + s * 0.9, hipY + 0.3);
+            ctx.lineTo(footX + s * 0.9, footY - 0.3);
             ctx.stroke();
 
             // Diagonal brace
             const braceGrad = ctx.createLinearGradient(s * 3.5, 6.3, (hipX + footX) / 2, (hipY + footY) / 2);
-            braceGrad.addColorStop(0, '#a0a8b2');
-            braceGrad.addColorStop(1, '#6e767f');
+            braceGrad.addColorStop(0, '#b0b8c2');
+            braceGrad.addColorStop(1, '#6a727c');
             ctx.strokeStyle = braceGrad;
             ctx.lineWidth = 1.0;
             ctx.beginPath();
@@ -1763,25 +1948,35 @@ function drawTaxi(ctx) {
 
             // Hip joint
             ctx.beginPath();
-            ctx.arc(hipX, hipY, 1.3, 0, Math.PI * 2);
-            const jointGrad = ctx.createRadialGradient(hipX - 0.3, hipY - 0.3, 0, hipX, hipY, 1.3);
-            jointGrad.addColorStop(0, '#f0f4f8');
-            jointGrad.addColorStop(0.6, '#c0c8d0');
+            ctx.arc(hipX, hipY, 1.4, 0, Math.PI * 2);
+            const jointGrad = ctx.createRadialGradient(hipX - 0.3, hipY - 0.3, 0, hipX, hipY, 1.4);
+            jointGrad.addColorStop(0, '#f4f8fc');
+            jointGrad.addColorStop(0.5, '#c8d0d8');
             jointGrad.addColorStop(1, '#6a7280');
             ctx.fillStyle = jointGrad;
             ctx.fill();
-            ctx.strokeStyle = 'rgba(180, 200, 220, 0.5)';
+            ctx.strokeStyle = 'rgba(180, 200, 225, 0.55)';
             ctx.lineWidth = 0.6;
             ctx.stroke();
+
+            // Knee joint (mid-leg)
+            const kneeX = (hipX + footX) / 2;
+            const kneeY = (hipY + footY) / 2;
+            ctx.beginPath();
+            ctx.arc(kneeX, kneeY, 1.0, 0, Math.PI * 2);
+            const kneeGrad = ctx.createRadialGradient(kneeX - 0.2, kneeY - 0.2, 0, kneeX, kneeY, 1.0);
+            kneeGrad.addColorStop(0, '#eef2f8');
+            kneeGrad.addColorStop(1, '#7a8290');
+            ctx.fillStyle = kneeGrad;
+            ctx.fill();
 
             // Foot pad
             ctx.save();
             ctx.translate(footX, footY);
-            // rev 6: feet stay level so their bottom sits on the collision line
 
             const padGrad = ctx.createLinearGradient(0, -footPadH / 2, 0, footPadH / 2);
-            padGrad.addColorStop(0, '#5a5f66');
-            padGrad.addColorStop(0.3, '#3a3d43');
+            padGrad.addColorStop(0, '#5a5f68');
+            padGrad.addColorStop(0.3, '#3a3d44');
             padGrad.addColorStop(1, '#1a1c20');
             ctx.fillStyle = padGrad;
             ctx.beginPath();
@@ -1789,24 +1984,24 @@ function drawTaxi(ctx) {
             ctx.fill();
 
             // Pad edge highlight
-            ctx.strokeStyle = 'rgba(200, 210, 225, 0.6)';
+            ctx.strokeStyle = 'rgba(200, 215, 230, 0.65)';
             ctx.lineWidth = 0.6;
             ctx.beginPath();
             ctx.roundRect(-5, -footPadH / 2, 10, footPadH, 0.8);
             ctx.stroke();
 
             // Pad top highlight strip
-            ctx.fillStyle = gear > 0.5 ? 'rgba(230, 240, 250, 0.75)' : 'rgba(140, 140, 150, 0.5)';
+            ctx.fillStyle = gear > 0.5 ? 'rgba(235, 245, 255, 0.8)' : 'rgba(150, 150, 160, 0.5)';
             ctx.beginPath();
             ctx.roundRect(-4.2, -footPadH / 2, 8.4, 0.7, 0.3);
             ctx.fill();
 
             // Ankle joint
             ctx.beginPath();
-            ctx.arc(0, -footPadH / 2 - 0.6, 1.0, 0, Math.PI * 2);
-            const ankleGrad = ctx.createRadialGradient(-0.2, -footPadH / 2 - 0.8, 0, 0, -footPadH / 2 - 0.6, 1.0);
-            ankleGrad.addColorStop(0, '#e8ecf0');
-            ankleGrad.addColorStop(1, '#7a8090');
+            ctx.arc(0, -footPadH / 2 - 0.7, 1.1, 0, Math.PI * 2);
+            const ankleGrad = ctx.createRadialGradient(-0.2, -footPadH / 2 - 0.9, 0, 0, -footPadH / 2 - 0.7, 1.1);
+            ankleGrad.addColorStop(0, '#eef2f8');
+            ankleGrad.addColorStop(1, '#7a8290');
             ctx.fillStyle = ankleGrad;
             ctx.fill();
 
@@ -1814,15 +2009,16 @@ function drawTaxi(ctx) {
         }
     }
 
+    // ââ Thrust flame ââââââââââââââââââââââââââââââââââââââââââââââââââââââ
     if (input.thrust && G.fuel > 0 && G.state === 'playing') {
         const fl = 14 + Math.random() * 10;
         const flicker = 0.85 + Math.random() * 0.15;
 
         // Outer flame (blue)
         const fgOuter = ctx.createLinearGradient(0, 7.5, 0, 7.5 + fl);
-        fgOuter.addColorStop(0, `rgba(180, 230, 255, ${0.9 * flicker})`);
-        fgOuter.addColorStop(0.3, `rgba(80, 170, 255, ${0.7 * flicker})`);
-        fgOuter.addColorStop(0.7, `rgba(50, 100, 255, ${0.4 * flicker})`);
+        fgOuter.addColorStop(0, `rgba(180, 235, 255, ${0.9 * flicker})`);
+        fgOuter.addColorStop(0.25, `rgba(100, 190, 255, ${0.75 * flicker})`);
+        fgOuter.addColorStop(0.55, `rgba(50, 120, 255, ${0.45 * flicker})`);
         fgOuter.addColorStop(1, 'rgba(30, 60, 200, 0)');
         ctx.fillStyle = fgOuter;
         ctx.beginPath();
@@ -1836,7 +2032,7 @@ function drawTaxi(ctx) {
         const flInner = fl * 0.6;
         const fgInner = ctx.createLinearGradient(0, 7.5, 0, 7.5 + flInner);
         fgInner.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-        fgInner.addColorStop(0.4, 'rgba(200, 240, 255, 0.7)');
+        fgInner.addColorStop(0.35, 'rgba(210, 245, 255, 0.75)');
         fgInner.addColorStop(1, 'rgba(100, 180, 255, 0)');
         ctx.fillStyle = fgInner;
         ctx.beginPath();
@@ -1847,6 +2043,7 @@ function drawTaxi(ctx) {
         ctx.fill();
     }
 
+    // ââ Body path âââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
     const bodyPath = () => {
         ctx.beginPath();
         ctx.moveTo(-19, 6.5);
@@ -1861,23 +2058,26 @@ function drawTaxi(ctx) {
         ctx.closePath();
     };
 
-    // Body fill with brushed steel gradient
+    // Body fill â richer multi-stop brushed steel gradient
     const bg = ctx.createLinearGradient(0, -10, 0, 7);
-    bg.addColorStop(0, '#f8faf0');
-    bg.addColorStop(0.15, '#e8ecf2');
-    bg.addColorStop(0.35, '#c8ced6');
-    bg.addColorStop(0.55, '#a0a8b2');
-    bg.addColorStop(0.75, '#7a838d');
-    bg.addColorStop(1, '#5b626b');
+    bg.addColorStop(0, '#fcfdf8');
+    bg.addColorStop(0.1, '#f0f4f8');
+    bg.addColorStop(0.2, '#dce2ea');
+    bg.addColorStop(0.35, '#c0c8d2');
+    bg.addColorStop(0.5, '#a4acb6');
+    bg.addColorStop(0.65, '#888f9a');
+    bg.addColorStop(0.8, '#6e7680');
+    bg.addColorStop(1, '#525a64');
 
     ctx.save();
-    ctx.shadowBlur = 10;
-    ctx.shadowColor = 'rgba(150, 210, 255, 0.5)';
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = 'rgba(150, 210, 255, 0.55)';
     ctx.fillStyle = bg;
     bodyPath();
     ctx.fill();
     ctx.restore();
 
+    // ââ Clipped body details ââââââââââââââââââââââââââââââââââââââââââââââ
     ctx.save();
     bodyPath();
     ctx.clip();
@@ -1885,9 +2085,9 @@ function drawTaxi(ctx) {
     // Glossy highlight band across upper body
     const glossGrad = ctx.createLinearGradient(-10, -9, 5, -3);
     glossGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-    glossGrad.addColorStop(0.3, 'rgba(255, 255, 255, 0.35)');
-    glossGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.5)');
-    glossGrad.addColorStop(0.7, 'rgba(255, 255, 255, 0.35)');
+    glossGrad.addColorStop(0.25, 'rgba(255, 255, 255, 0.3)');
+    glossGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.55)');
+    glossGrad.addColorStop(0.75, 'rgba(255, 255, 255, 0.3)');
     glossGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
     ctx.fillStyle = glossGrad;
     ctx.beginPath();
@@ -1902,9 +2102,9 @@ function drawTaxi(ctx) {
 
     // Lower reflection (subtle warm)
     const refGrad = ctx.createLinearGradient(0, 3, 0, 6.5);
-    refGrad.addColorStop(0, 'rgba(200, 210, 230, 0)');
-    refGrad.addColorStop(0.5, 'rgba(180, 200, 230, 0.15)');
-    refGrad.addColorStop(1, 'rgba(160, 180, 210, 0.08)');
+    refGrad.addColorStop(0, 'rgba(200, 215, 235, 0)');
+    refGrad.addColorStop(0.5, 'rgba(185, 205, 235, 0.18)');
+    refGrad.addColorStop(1, 'rgba(165, 185, 215, 0.1)');
     ctx.fillStyle = refGrad;
     ctx.beginPath();
     ctx.moveTo(-18, 3);
@@ -1914,63 +2114,96 @@ function drawTaxi(ctx) {
     ctx.closePath();
     ctx.fill();
 
-    ctx.restore();
-
-    ctx.save();
-    bodyPath();
-    ctx.clip();
-
+    // ââ Panel gaps with highlight edges âââââââââââââââââââââââââââââââââââ
+    // Hood panel line
     ctx.strokeStyle = 'rgba(40, 48, 62, 0.75)';
     ctx.lineWidth = 0.7;
-
-    // Hood panel line
     ctx.beginPath();
     ctx.moveTo(12, -1.5);
     ctx.lineTo(12, 6.5);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(220, 230, 245, 0.3)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(12.7, -1.5);
+    ctx.lineTo(12.7, 6.5);
+    ctx.stroke();
 
     // Front fender line
+    ctx.strokeStyle = 'rgba(40, 48, 62, 0.7)';
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
     ctx.moveTo(8, -4.5);
     ctx.quadraticCurveTo(9, 0, 9, 6.5);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(220, 230, 245, 0.25)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(8.7, -4.5);
+    ctx.quadraticCurveTo(9.7, 0, 9.7, 6.5);
+    ctx.stroke();
 
     // Rear quarter panel line
+    ctx.strokeStyle = 'rgba(40, 48, 62, 0.7)';
+    ctx.lineWidth = 0.7;
     ctx.beginPath();
     ctx.moveTo(-12, -7.0);
     ctx.quadraticCurveTo(-13, -2, -13, 6.5);
     ctx.stroke();
+    ctx.strokeStyle = 'rgba(220, 230, 245, 0.25)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(-11.3, -7.0);
+    ctx.quadraticCurveTo(-12.3, -2, -12.3, 6.5);
+    ctx.stroke();
 
-    // Door line (gull-wing seam) - vertical with slight angle
-    ctx.strokeStyle = 'rgba(60, 70, 85, 0.55)';
+    // Door line (gull-wing seam)
+    ctx.strokeStyle = 'rgba(55, 65, 80, 0.6)';
     ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.moveTo(4, -7.5);
     ctx.lineTo(3, 6.5);
     ctx.stroke();
+    // Door seam highlight
+    ctx.strokeStyle = 'rgba(210, 225, 245, 0.3)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(4.7, -7.5);
+    ctx.lineTo(3.7, 6.5);
+    ctx.stroke();
 
-    // Gull-wing door seam (top edge, showing door hinge area)
-    ctx.strokeStyle = 'rgba(60, 70, 85, 0.45)';
+    // Gull-wing door seam (top edge)
+    ctx.strokeStyle = 'rgba(55, 65, 80, 0.5)';
     ctx.lineWidth = 0.7;
     ctx.beginPath();
     ctx.moveTo(-8, -8.5);
     ctx.quadraticCurveTo(-4, -8.8, 4, -7.5);
     ctx.stroke();
 
-    // black lower rocker trim
+    // Black lower rocker trim
     const trimGrad = ctx.createLinearGradient(0, 4.0, 0, 6.8);
-    trimGrad.addColorStop(0, '#1a1a1a'); trimGrad.addColorStop(0.5, '#0d0d0d'); trimGrad.addColorStop(1, '#1a1a1a');
-    ctx.fillStyle = trimGrad; ctx.fillRect(-20, 4.4, 40, 2.4);
-    // rear louvres on the engine deck
+    trimGrad.addColorStop(0, '#1c1c1c');
+    trimGrad.addColorStop(0.5, '#0c0c0c');
+    trimGrad.addColorStop(1, '#1c1c1c');
+    ctx.fillStyle = trimGrad;
+    ctx.fillRect(-20, 4.4, 40, 2.4);
+    // Rocker trim top edge highlight
+    ctx.fillStyle = 'rgba(180, 195, 215, 0.2)';
+    ctx.fillRect(-20, 4.4, 40, 0.6);
+
+    // Rear louvres on the engine deck
     for (let i = 0; i < 4; i++) {
         const lx = -17.6 + i * 1.7, ly = -4.6 + i * 0.15;
         ctx.fillStyle = '#141414';
-        ctx.beginPath(); ctx.roundRect(lx, ly, 0.9, 3.0, 0.3); ctx.fill();
-        ctx.fillStyle = 'rgba(220, 230, 245, 0.35)'; ctx.fillRect(lx + 0.9, ly, 0.25, 3.0);
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, 0.9, 3.0, 0.3);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(225, 235, 250, 0.4)';
+        ctx.fillRect(lx + 0.9, ly, 0.25, 3.0);
     }
 
-    // Side vent louvers (behind front wheel area)
-    ctx.strokeStyle = 'rgba(70, 80, 95, 0.35)';
+    // Side vent louvers
+    ctx.strokeStyle = 'rgba(65, 75, 90, 0.4)';
     ctx.lineWidth = 0.6;
     for (let i = 0; i < 3; i++) {
         const vy = 0 + i * 1.5;
@@ -1980,11 +2213,23 @@ function drawTaxi(ctx) {
         ctx.stroke();
     }
 
+    // Wheel-arch hints (front)
+    ctx.strokeStyle = 'rgba(50, 58, 70, 0.5)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.arc(14, 6.5, 3.5, Math.PI, 0);
+    ctx.stroke();
+    // Wheel-arch hints (rear)
+    ctx.beginPath();
+    ctx.arc(-15, 6.5, 3.5, Math.PI, 0);
+    ctx.stroke();
+
     ctx.restore();
 
+    // ââ Edge highlights (outside clip) ââââââââââââââââââââââââââââââââââââ
     ctx.save();
     // Top edge light
-    ctx.strokeStyle = 'rgba(220, 235, 255, 0.6)';
+    ctx.strokeStyle = 'rgba(225, 240, 255, 0.65)';
     ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.moveTo(-18, -4.2);
@@ -1995,7 +2240,7 @@ function drawTaxi(ctx) {
     ctx.stroke();
 
     // Bottom edge subtle light
-    ctx.strokeStyle = 'rgba(150, 180, 220, 0.3)';
+    ctx.strokeStyle = 'rgba(155, 185, 225, 0.35)';
     ctx.lineWidth = 0.6;
     ctx.beginPath();
     ctx.moveTo(-19, 6.5);
@@ -2003,7 +2248,7 @@ function drawTaxi(ctx) {
     ctx.stroke();
 
     // Nose edge light
-    ctx.strokeStyle = 'rgba(200, 220, 250, 0.5)';
+    ctx.strokeStyle = 'rgba(205, 225, 255, 0.55)';
     ctx.lineWidth = 0.7;
     ctx.beginPath();
     ctx.moveTo(19.5, 2.5);
@@ -2011,7 +2256,7 @@ function drawTaxi(ctx) {
     ctx.stroke();
 
     // Tail edge light
-    ctx.strokeStyle = 'rgba(180, 200, 230, 0.4)';
+    ctx.strokeStyle = 'rgba(185, 205, 235, 0.45)';
     ctx.lineWidth = 0.6;
     ctx.beginPath();
     ctx.moveTo(-19.5, -3);
@@ -2019,8 +2264,24 @@ function drawTaxi(ctx) {
     ctx.stroke();
     ctx.restore();
 
-    // rev 6: dark tinted DeLorean canopy, kept for identity, with a glowing cyan edge and glass reflection
+    // ââ Canopy with frame and reflection ââââââââââââââââââââââââââââââââââ
     ctx.save();
+    // Canopy frame (slightly larger, metallic)
+    ctx.beginPath();
+    ctx.moveTo(3.8, -7.0);
+    ctx.quadraticCurveTo(-2, -8.4, -7.8, -8.0);
+    ctx.quadraticCurveTo(-9.7, -6.2, -10.7, -3.4);
+    ctx.lineTo(7.7, -2.8);
+    ctx.quadraticCurveTo(5.7, -5.2, 3.8, -7.0);
+    ctx.closePath();
+    const frameGrad = ctx.createLinearGradient(-10, -8, 7, -2);
+    frameGrad.addColorStop(0, '#8090a0');
+    frameGrad.addColorStop(0.5, '#a0aab5');
+    frameGrad.addColorStop(1, '#707a85');
+    ctx.fillStyle = frameGrad;
+    ctx.fill();
+
+    // Canopy glass (inset)
     ctx.beginPath();
     ctx.moveTo(3.6, -6.8);
     ctx.quadraticCurveTo(-2, -8.2, -7.6, -7.8);
@@ -2029,108 +2290,164 @@ function drawTaxi(ctx) {
     ctx.quadraticCurveTo(5.5, -5.0, 3.6, -6.8);
     ctx.closePath();
     const canopyGrad = ctx.createLinearGradient(-10, -8, 7, -2);
-    canopyGrad.addColorStop(0, '#070a12');
-    canopyGrad.addColorStop(0.45, '#141b2a');
-    canopyGrad.addColorStop(0.75, '#1d2a42');
-    canopyGrad.addColorStop(1, '#0b101c');
+    canopyGrad.addColorStop(0, '#060910');
+    canopyGrad.addColorStop(0.35, '#101828');
+    canopyGrad.addColorStop(0.65, '#1a2640');
+    canopyGrad.addColorStop(1, '#0a0f1a');
     ctx.fillStyle = canopyGrad;
     ctx.fill();
-    // glass reflection streak
-    ctx.save(); ctx.clip();
-    ctx.fillStyle = 'rgba(150, 215, 255, 0.28)';
+
+    // Glass reflection streaks
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(150, 220, 255, 0.3)';
     ctx.beginPath();
-    ctx.moveTo(-6.5, -7.9); ctx.lineTo(-3.5, -8.1); ctx.lineTo(-6.5, -3.0); ctx.lineTo(-9.0, -3.1);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(120, 200, 255, 0.16)';
+    ctx.moveTo(-6.5, -7.9);
+    ctx.lineTo(-3.5, -8.1);
+    ctx.lineTo(-6.5, -3.0);
+    ctx.lineTo(-9.0, -3.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(120, 200, 255, 0.18)';
     ctx.beginPath();
-    ctx.moveTo(-2.2, -8.2); ctx.lineTo(-1.0, -8.2); ctx.lineTo(-3.6, -2.9); ctx.lineTo(-4.6, -2.9);
-    ctx.closePath(); ctx.fill();
+    ctx.moveTo(-2.2, -8.2);
+    ctx.lineTo(-1.0, -8.2);
+    ctx.lineTo(-3.6, -2.9);
+    ctx.lineTo(-4.6, -2.9);
+    ctx.closePath();
+    ctx.fill();
+    // Subtle secondary reflection
+    ctx.fillStyle = 'rgba(100, 180, 240, 0.1)';
+    ctx.beginPath();
+    ctx.moveTo(2.0, -6.5);
+    ctx.lineTo(4.5, -5.5);
+    ctx.lineTo(5.5, -3.0);
+    ctx.lineTo(3.0, -3.0);
+    ctx.closePath();
+    ctx.fill();
     ctx.restore();
-    // glowing window edge
-    ctx.shadowBlur = 5; ctx.shadowColor = 'rgba(90, 210, 255, 0.9)';
-    ctx.strokeStyle = 'rgba(140, 225, 255, 0.85)'; ctx.lineWidth = 0.7;
+
+    // Glowing window edge
+    ctx.shadowBlur = 5;
+    ctx.shadowColor = 'rgba(90, 210, 255, 0.9)';
+    ctx.strokeStyle = 'rgba(140, 225, 255, 0.85)';
+    ctx.lineWidth = 0.7;
     ctx.stroke();
     ctx.restore();
 
+    // ââ Headlights â glowing strip ââââââââââââââââââââââââââââââââââââââââ
     ctx.save();
-    // Headlight housing
-    ctx.fillStyle = 'rgba(255, 250, 230, 0.9)';
-    ctx.shadowBlur = 6;
-    ctx.shadowColor = 'rgba(255, 240, 180, 0.8)';
+    // Main headlight housing
+    ctx.fillStyle = 'rgba(255, 252, 235, 0.92)';
+    ctx.shadowBlur = 7;
+    ctx.shadowColor = 'rgba(255, 245, 185, 0.85)';
     ctx.beginPath();
-    ctx.ellipse(18.5, 1.5, 1.2, 0.8, 0.1, 0, Math.PI * 2);
+    ctx.ellipse(18.5, 1.5, 1.3, 0.9, 0.1, 0, Math.PI * 2);
     ctx.fill();
 
-    // Secondary headlight strip
+    // Headlight strip (horizontal bar)
+    ctx.fillStyle = 'rgba(255, 248, 210, 0.75)';
+    ctx.beginPath();
+    ctx.roundRect(17.2, 2.8, 2.0, 0.8, 0.3);
+    ctx.fill();
+
+    // Secondary headlight
     ctx.fillStyle = 'rgba(255, 245, 200, 0.7)';
     ctx.beginPath();
-    ctx.ellipse(18, 3.5, 0.8, 0.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(18, 4.2, 0.8, 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Headlight beam hint
     ctx.shadowBlur = 0;
-    const beamGrad = ctx.createRadialGradient(19.5, 2, 0, 19.5, 2, 5);
-    beamGrad.addColorStop(0, 'rgba(255, 250, 200, 0.25)');
+    const beamGrad = ctx.createRadialGradient(19.5, 2, 0, 19.5, 2, 6);
+    beamGrad.addColorStop(0, 'rgba(255, 250, 200, 0.28)');
     beamGrad.addColorStop(1, 'rgba(255, 240, 150, 0)');
     ctx.fillStyle = beamGrad;
     ctx.beginPath();
-    ctx.ellipse(21, 2, 4, 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(21.5, 2, 5, 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
+    // ââ Tail lights â rear light bar ââââââââââââââââââââââââââââââââââââââ
     ctx.save();
-    ctx.shadowBlur = 5;
-    ctx.shadowColor = 'rgba(255, 50, 30, 0.7)';
-    ctx.fillStyle = 'rgba(255, 60, 40, 0.9)';
+    ctx.shadowBlur = 6;
+    ctx.shadowColor = 'rgba(255, 50, 30, 0.75)';
+
+    // Main tail light
+    ctx.fillStyle = 'rgba(255, 60, 40, 0.92)';
     ctx.beginPath();
-    ctx.ellipse(-19, -1.5, 1.0, 1.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(-19, -1.5, 1.1, 1.6, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tail light strip
-    ctx.fillStyle = 'rgba(255, 40, 20, 0.7)';
+    // Tail light bar (horizontal strip)
+    ctx.fillStyle = 'rgba(255, 45, 25, 0.8)';
     ctx.beginPath();
-    ctx.ellipse(-19.2, 1.5, 0.7, 1.8, 0, 0, Math.PI * 2);
+    ctx.roundRect(-19.8, 0.5, 1.4, 2.5, 0.4);
+    ctx.fill();
+
+    // Lower tail accent
+    ctx.fillStyle = 'rgba(255, 40, 20, 0.65)';
+    ctx.beginPath();
+    ctx.ellipse(-19.2, 3.8, 0.7, 1.0, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Brake light glow
     ctx.shadowBlur = 0;
-    const tailGlow = ctx.createRadialGradient(-19.5, 0, 0, -19.5, 0, 4);
-    tailGlow.addColorStop(0, 'rgba(255, 50, 30, 0.2)');
+    const tailGlow = ctx.createRadialGradient(-19.5, 1, 0, -19.5, 1, 5);
+    tailGlow.addColorStop(0, 'rgba(255, 50, 30, 0.22)');
     tailGlow.addColorStop(1, 'rgba(255, 30, 10, 0)');
     ctx.fillStyle = tailGlow;
     ctx.beginPath();
-    ctx.ellipse(-21, 0, 3, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(-21.5, 1, 4, 5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
+    // ââ Time-circuit glow (DeLorean identity) âââââââââââââââââââââââââââââ
     ctx.save();
-    const tcGlow = ctx.createRadialGradient(-16, -4, 0, -16, -4, 3);
-    tcGlow.addColorStop(0, 'rgba(255, 180, 50, 0.5)');
-    tcGlow.addColorStop(0.6, 'rgba(255, 140, 30, 0.2)');
+    const tcGlow = ctx.createRadialGradient(-16, -4, 0, -16, -4, 3.5);
+    tcGlow.addColorStop(0, 'rgba(255, 185, 55, 0.55)');
+    tcGlow.addColorStop(0.5, 'rgba(255, 145, 35, 0.25)');
     tcGlow.addColorStop(1, 'rgba(255, 100, 20, 0)');
     ctx.fillStyle = tcGlow;
     ctx.beginPath();
-    ctx.ellipse(-16, -4, 3, 2, 0, 0, Math.PI * 2);
+    ctx.ellipse(-16, -4, 3.5, 2.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
+    // ââ Flux capital / side character line ââââââââââââââââââââââââââââââââ
     ctx.save();
-    ctx.strokeStyle = 'rgba(220, 230, 245, 0.5)';
+    ctx.strokeStyle = 'rgba(225, 235, 250, 0.55)';
     ctx.lineWidth = 0.8;
     ctx.beginPath();
     ctx.moveTo(-17, 2);
     ctx.lineTo(16, 2);
     ctx.stroke();
+    // Lower accent line
+    ctx.strokeStyle = 'rgba(180, 195, 215, 0.25)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(-16, 3.5);
+    ctx.lineTo(15, 3.5);
+    ctx.stroke();
     ctx.restore();
 
+    // ââ TAXI roof sign ââââââââââââââââââââââââââââââââââââââââââââââââââââ
     ctx.save();
+    // Sign glow
+    ctx.shadowBlur = 5;
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.65)';
     ctx.fillStyle = '#ffffff';
-    ctx.shadowBlur = 4;
-    ctx.shadowColor = 'rgba(255, 255, 255, 0.6)';
     ctx.beginPath();
     ctx.roundRect(-5, -11.5, 10, 3, 1);
     ctx.fill();
+    // Sign border
     ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(200, 210, 225, 0.5)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.roundRect(-5, -11.5, 10, 3, 1);
+    ctx.stroke();
+    // Sign text
     ctx.fillStyle = '#222';
     ctx.font = 'bold 2.2px sans-serif';
     ctx.textAlign = 'center';
@@ -2140,8 +2457,6 @@ function drawTaxi(ctx) {
 
     ctx.restore();
 }
-
-// TASK B1: Ice theme (glacier cavern)
 
 function drawMethaneStation(ctx, p, t) {
     const pw = p.w || 110;
@@ -2326,6 +2641,52 @@ function drawExplosion(ctx) {
             ctx.beginPath(); ctx.arc(-12 + i * 8, -8 - s * 26 - i * 3, 6 + s * 10, 0, Math.PI * 2); ctx.fill();
         }
     }
+    ctx.restore();
+}
+
+function drawThumbPad(ctx) {
+    const z = ThumbPad.zone;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = 'rgba(150, 210, 255, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([6, 6]);
+    ctx.strokeRect(z.x, z.y, z.w, z.h);
+    ctx.setLineDash([]);
+    if (!ThumbPad.active) {
+        ctx.fillStyle = 'rgba(200, 230, 255, 0.55)';
+        ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('THUMB PAD', z.x + z.w / 2, z.y + z.h / 2 + 4);
+    } else {
+        const bx = ThumbPad.baseX, by = ThumbPad.baseY, tr = ThumbPad.travel;
+        ctx.beginPath(); ctx.arc(bx, by, tr, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(20, 40, 70, 0.35)'; ctx.fill();
+        ctx.strokeStyle = 'rgba(160, 220, 255, 0.8)'; ctx.lineWidth = 2.5; ctx.stroke();
+        // dead zone marks
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(bx - tr * 0.12, by - 10); ctx.lineTo(bx - tr * 0.12, by + 10);
+        ctx.moveTo(bx + tr * 0.12, by - 10); ctx.lineTo(bx + tr * 0.12, by + 10); ctx.stroke();
+        ctx.beginPath(); ctx.arc(ThumbPad.knobX, by, 26, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(90, 190, 255, 0.65)'; ctx.fill();
+        ctx.strokeStyle = '#dff4ff'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawArrowButton(ctx, b, dir) {
+    if (!b) return;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+    ctx.fillStyle = b.active ? 'rgba(60, 170, 255, 0.55)' : 'rgba(255,255,255,0.10)';
+    ctx.fill();
+    ctx.strokeStyle = b.active ? '#9fe0ff' : '#cfe8ff'; ctx.lineWidth = 2.5; ctx.stroke();
+    const k = b.r * 0.42;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(b.x + dir * k * 1.1, b.y);
+    ctx.lineTo(b.x - dir * k * 0.7, b.y - k);
+    ctx.lineTo(b.x - dir * k * 0.7, b.y + k);
+    ctx.closePath(); ctx.fill();
     ctx.restore();
 }
 
@@ -3607,18 +3968,50 @@ function drawThemedSolid(ctx, s, theme) {
 
 function drawThemedPad(ctx, p, theme, label, highlight) {
     const pw = p.w || 110, fuel = label === 'FUEL';
-    const edge = fuel ? '#ffaa00' : (highlight === 'target' ? '#00e5ff' : '#39ff14');
+    const edge = fuel ? '#ff9d00' : (highlight === 'target' ? '#00e5ff' : '#39ff14');
     ctx.save();
-    ctx.fillStyle = fuel ? '#3a2600' : '#06240a';
-    ctx.fillRect(p.x - pw / 2, p.y - 5, pw, 10);
-    ctx.shadowBlur = 10; ctx.shadowColor = edge;
-    ctx.strokeStyle = edge; ctx.lineWidth = 2;
-    ctx.strokeRect(p.x - pw / 2, p.y - 5, pw, 10);
+    if (fuel) {
+        // rev 7: fuel pad is bright amber with a strong glow so it reads at a glance
+        const fg = ctx.createLinearGradient(0, p.y - 7, 0, p.y + 7);
+        fg.addColorStop(0, '#ffd24a'); fg.addColorStop(0.5, '#ff9a00'); fg.addColorStop(1, '#c45a00');
+        ctx.fillStyle = fg;
+        ctx.shadowBlur = 22; ctx.shadowColor = '#ffb000';
+        ctx.fillRect(p.x - pw / 2, p.y - 7, pw, 14);
+        ctx.shadowBlur = 14;
+        ctx.strokeStyle = '#fff1a8'; ctx.lineWidth = 3;
+        ctx.strokeRect(p.x - pw / 2, p.y - 7, pw, 14);
+    } else {
+        ctx.fillStyle = '#06240a';
+        ctx.fillRect(p.x - pw / 2, p.y - 5, pw, 10);
+        ctx.shadowBlur = 10; ctx.shadowColor = edge;
+        ctx.strokeStyle = edge; ctx.lineWidth = 2;
+        ctx.strokeRect(p.x - pw / 2, p.y - 5, pw, 10);
+    }
     ctx.restore();
-    ctx.fillStyle = fuel ? '#ffcc55' : (highlight === 'target' ? '#9ffcff' : '#7dff7d');
-    ctx.font = fuel ? 'bold 11px monospace' : 'bold 12px monospace';
+    ctx.save();
     ctx.textAlign = 'center';
-    ctx.fillText(label, p.x, p.y + (fuel ? 1 : 4));
+    if (fuel) {
+        // big bold FUEL sign standing on the pad
+        ctx.font = '900 26px sans-serif';
+        ctx.lineWidth = 5; ctx.strokeStyle = '#3a1400'; ctx.lineJoin = 'round';
+        ctx.shadowBlur = 16; ctx.shadowColor = '#ffb000';
+        ctx.strokeText('FUEL', p.x + 6, p.y - 14);
+        ctx.fillStyle = '#fff4b0';
+        ctx.fillText('FUEL', p.x + 6, p.y - 14);
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#2a1000';
+        ctx.font = '900 11px sans-serif';
+        ctx.fillText('FUEL', p.x, p.y + 4);
+    } else {
+        // rev 7: pad labels 25% larger (12px -> 15px), kept within the pad width
+        ctx.fillStyle = highlight === 'target' ? '#9ffcff' : '#7dff7d';
+        ctx.font = 'bold 15px monospace';
+        const maxW = pw - 8;
+        const tw = ctx.measureText(label).width;
+        if (tw > maxW) ctx.font = 'bold ' + (15 * maxW / tw).toFixed(1) + 'px monospace';
+        ctx.fillText(label, p.x, p.y + 5);
+    }
+    ctx.restore();
 }
 
 function drawDecor(ctx, d, t) {
@@ -3802,11 +4195,10 @@ function render() {
             const py0 = passenger.padY;
             const walking = passenger.state === 'walking';
             const px0 = walking ? passenger.walkX : passenger.padX;
-            if (walking) drawWalkingPerson(ctx, px0, py0, passenger.walkPhase, passenger.walkPaused);
-            else {
-                ctx.fillStyle = '#ff7ad9';
-                ctx.beginPath(); ctx.arc(px0, py0 - 22, 5, 0, Math.PI * 2); ctx.fill();
-                ctx.fillRect(px0 - 4, py0 - 16, 8, 11);
+            const facing = walking ? ((taxi.x >= px0) ? 1 : -1) : (passenger.side ? -passenger.side : 1);
+            const boarding = walking && Math.abs(taxi.x - px0) < 26 ? Math.min(1, (26 - Math.abs(taxi.x - px0)) / 18) : 0;
+            drawFarePerson(ctx, px0, py0, { walking: walking, phase: (passenger.walkPhase || 0) / 6, paused: passenger.walkPaused, facing: facing, boarding: boarding });
+            if (!walking) {
                 ctx.fillStyle = '#ffffff';
                 const label = passenger.upPlease ? 'OUT PLEASE' : 'PAD ' + passenger.targetPadId;
                 ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
@@ -3860,6 +4252,12 @@ function render() {
     if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state)) {
         // Gear Button
         drawGearButton(ctx);
+        // rev 7: steering arrows
+        if (ControlMode.arrows()) {
+            drawArrowButton(ctx, UI.leftBtn, -1);
+            drawArrowButton(ctx, UI.rightBtn, 1);
+        }
+        if (ControlMode.thumb()) drawThumbPad(ctx);
         // Pause Button
         ctx.beginPath(); ctx.arc(UI.pauseBtn.x, UI.pauseBtn.y, UI.pauseBtn.r, 0, Math.PI * 2);
         ctx.fillStyle = UI.pauseBtn.active ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.1)';
@@ -3910,8 +4308,12 @@ function render() {
     if (G.state === 'paused') {
         ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0,0,cw,ch);
         ctx.font = '40px monospace'; ctx.fillText('PAUSED', cw/2, ch/2 - 40);
-        drawMenuButton(ctx, cw/2, ch/2 + 20, 150, 50, 'RESUME');
-        drawMenuButton(ctx, cw/2, ch/2 + 90, 150, 50, 'MENU');
+        const compact = ch < 500;
+        drawMenuButton(ctx, cw/2, ch/2 + (compact ? -36 : 20), 150, compact ? 40 : 50, 'RESUME');
+        drawMenuButton(ctx, cw/2, ch/2 + (compact ? 12 : 90), 150, compact ? 40 : 50, 'MENU');
+        drawModeChoice(ctx, cw / 2, ch / 2 + (compact ? 66 : 160), Math.min(220, cw * 0.55));
+        if (ControlMode.mode !== 'arrows') drawSensSlider(ctx, cw / 2, Math.min(ch - 30, ch / 2 + (compact ? 116 : 220)), Math.min(240, cw * 0.6));
+        else UI.sensSlider = null;
     } else if (G.state === 'crashed') {
         ctx.fillStyle = G.finalCrash ? 'rgba(255,0,0,0.10)' : 'rgba(255,0,0,0.3)'; ctx.fillRect(0,0,cw,ch);
         ctx.font = '40px monospace'; ctx.fillText('CRASHED!', cw/2, ch/2 - 20);
@@ -3966,17 +4368,16 @@ function fmtClock(t) { return Math.floor(t / 60) + ':' + String(Math.floor(t % 6
 function cents(n) { return Math.round((n || 0) * 100) / 100; }
 function money(n) { return '$' + cents(n).toFixed(2); }
 
-// Header geometry in CSS pixels. The fare meter sits at the top-left, the stats run along the bar.
+// Header geometry in CSS pixels. rev 7: the fare meter sits centred inside the header bar, above the exit gap.
 function headerLayout(cw) {
     const H = TUNING.headerHeight;
-    const meterW = 118, meterH = 40;
+    const meterW = cw < 600 ? 104 : 124, meterH = H - 4;
     UI.speakerBtn = { x: cw - 16, y: H / 2, r: 13 };
     return { H, meterW, meterH };
 }
 
 function drawHeader(ctx, cw, ch) {
     const { H, meterW, meterH } = headerLayout(cw);
-    const px = cw < 860 ? 1.5 : 2;      // pixel size for header text; smaller on narrow screens so TIME fits
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = 'rgba(0, 0, 12, 0.88)';
@@ -3984,63 +4385,96 @@ function drawHeader(ctx, cw, ch) {
     ctx.fillStyle = '#2a3cff';
     ctx.fillRect(0, H - 2, cw, 2);
 
-    // stats, small pixel text, vertically centred in the bar
-    const ty = Math.round((H - 2 - 7 * px) / 2) + 1;
+    const mx = Math.round(cw / 2 - meterW / 2);
+    const leftLimit = mx - 8;
+    const rightLimit = cw - 36;
     const lt = G.levelTime || 0, par = tune().clock;
     const fmax = G.fuelMax || 100;
-    const items = [
-        ['1UP', '#ff4d4d'], [money(G.score), '#ffffff'],
-        ['HI', '#ff4d4d'], [money(bestScoreNow()), '#ffffff'],
-        ['LVL', '#4dd2ff'], [String(G.levelIndex + 1), '#ffffff'],
+    const narrow = cw < 600;
+    const left = narrow
+        ? [[money(G.score), '#ffffff'], ['HI', '#ff4d4d'], [money(bestScoreNow()), '#ffffff']]
+        : [['1UP', '#ff4d4d'], [money(G.score), '#ffffff'], ['HI', '#ff4d4d'], [money(bestScoreNow()), '#ffffff']];
+    const right = narrow
+        ? [['L', '#4dd2ff'], [String(G.levelIndex + 1), '#ffffff'],
+           ['LV', '#4dd2ff'], [String(G.lives), '#ffffff'],
+           ['F', '#4dd2ff'], [currentLevel.faresDone + '/' + currentLevel.fares, '#ffffff'],
+           [fmtClock(lt), '#ffffff']]
+        : [['LVL', '#4dd2ff'], [String(G.levelIndex + 1), '#ffffff'],
         ['LIVES', '#4dd2ff'], [String(G.lives), '#ffffff'],
         ['FARES', '#4dd2ff'], [currentLevel.faresDone + '/' + currentLevel.fares, '#ffffff'],
         ['TIME', '#4dd2ff'], [fmtClock(lt) + '/' + fmtClock(par), '#ffffff'],
-        ['FUEL', '#4dd2ff']
-    ];
-    let x = meterW + 12;
-    const rightLimit = cw - 40;
-    // fuel bar takes 60px after the FUEL label
-    for (let i = 0; i < items.length; i += 2) {
-        const lw = pixelTextWidth(items[i][0], px), vw = items[i + 1] ? pixelTextWidth(items[i + 1][0], px) : 0;
-        if (x + lw + 4 + vw > rightLimit - 70) break;
-        drawPixelText(ctx, items[i][0], x, ty, px, items[i][1], 'left');
-        x += lw + 4;
-        if (items[i + 1]) { drawPixelText(ctx, items[i + 1][0], x, ty, px, items[i + 1][1], 'left'); x += vw + 8; }
-        else x += 4;
-    }
-    // fuel bar
-    const bw = 60, bh = 8, by = Math.round((H - 2 - bh) / 2);
-    if (x + bw < rightLimit) {
-        ctx.fillStyle = '#222'; ctx.fillRect(x, by, bw, bh);
-        const frac = Math.max(0, Math.min(1, G.fuel / fmax));
-        ctx.fillStyle = frac < 0.2 ? '#ff3b3b' : '#3dff8a';
-        ctx.fillRect(x + 1, by + 1, Math.round((bw - 2) * frac), bh - 2);
-        ctx.strokeStyle = '#888'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, by + 0.5, bw - 1, bh - 1);
-    }
-    // speaker / mute toggle
+        ['FUEL', '#4dd2ff']];
+
+    const pairW = (items, px, fuelW) => {
+        let w = 0;
+        for (let i = 0; i < items.length; i += 2) {
+            w += pixelTextWidth(items[i][0], px) + 4;
+            if (items[i + 1]) w += pixelTextWidth(items[i + 1][0], px) + 8; else w += fuelW + 4;
+        }
+        return w;
+    };
+    // pick the largest pixel size that fits both sides; drop the fuel bar before shrinking too far
+    let px = cw < 600 ? 1.25 : 1.5, fuelW = cw < 600 ? 34 : 56, showFuel = true, showFuelNarrow = true;
+    const fits = () => pairW(left, px, 0) <= leftLimit - 6 && pairW(right, px, showFuel ? fuelW : -4) <= rightLimit - (mx + meterW + 8);
+    while (!fits() && px > 1) px -= 0.25;
+    if (!fits()) { showFuel = false; }
+    while (!fits() && px > 0.75) px -= 0.25;
+    const ty = Math.round((H - 2 - 7 * px) / 2) + 1;
+    const drawItems = (items, x0, fuel) => {
+        let x = x0;
+        let i = 0;
+        if (narrow && items === left) {   // leading score value with no label
+            drawPixelText(ctx, items[0][0], x, ty, px, items[0][1], 'left');
+            x += pixelTextWidth(items[0][0], px) + 8;
+            i = 1;
+        }
+        for (; i < items.length; i += 2) {
+            drawPixelText(ctx, items[i][0], x, ty, px, items[i][1], 'left');
+            x += pixelTextWidth(items[i][0], px) + 4;
+            if (items[i + 1]) { drawPixelText(ctx, items[i + 1][0], x, ty, px, items[i + 1][1], 'left'); x += pixelTextWidth(items[i + 1][0], px) + 8; }
+        }
+        if (fuel && showFuel && !narrow) {
+            const bh = 8, by = Math.round((H - 2 - bh) / 2);
+            ctx.fillStyle = '#222'; ctx.fillRect(x, by, fuelW, bh);
+            const frac = Math.max(0, Math.min(1, G.fuel / fmax));
+            ctx.fillStyle = frac < 0.2 ? '#ff3b3b' : '#3dff8a';
+            ctx.fillRect(x + 1, by + 1, Math.round((fuelW - 2) * frac), bh - 2);
+            ctx.strokeStyle = '#888'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, by + 0.5, fuelW - 1, bh - 1);
+        }
+        return x;
+    };
+    drawItems(left, 6, false);
+    drawItems(right, mx + meterW + 8, true);
     drawSpeakerIcon(ctx, UI.speakerBtn.x, UI.speakerBtn.y, 16, Voice.muted);
 
-    // top-left fare meter
-    ctx.fillStyle = 'rgba(0, 0, 20, 0.92)';
-    ctx.fillRect(0, 0, meterW, meterH);
-    ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, meterW - 2, meterH - 2);
+    // centred fare meter, inside the bar so it never covers the exit gap below
+    const my = 2;
+    ctx.fillStyle = 'rgba(0, 0, 20, 0.95)';
+    ctx.fillRect(mx, my, meterW, meterH);
+    ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(mx + 0.75, my + 0.75, meterW - 1.5, meterH - 1.5);
     const p = passenger;
+    const cy = my + meterH / 2;
     if (p && p.state !== 'lost') {
         const fv = fareValueNow();
         const frac = p.fareStart ? fv / p.fareStart : 1;
         const col = frac > 0.6 ? '#3dff8a' : (frac > 0.3 ? '#ffe14d' : '#ff3b3b');
         const tag = p.upPlease ? 'OUT' : (p.state === 'aboard' ? 'TO ' + p.targetPadId : 'PAD ' + p.startPadId);
-        drawPixelText(ctx, 'FARE', 6, 5, 1, '#ffe14d', 'left');
-        drawPixelText(ctx, tag, meterW - 6, 5, 1, '#9fd8ff', 'right');
-        drawPixelText(ctx, money(fv), meterW / 2, 17, 2, col, 'center');
+        const amt = money(fv);
+        const tagW = pixelTextWidth(tag, 1);
+        let apx = 2;
+        while (apx > 1.25 && pixelTextWidth(amt, apx) + tagW + 16 > meterW) apx -= 0.25;
+        drawPixelText(ctx, tag, mx + meterW - 4, cy - 3.5, 1, '#9fd8ff', 'right');
+        const midR = mx + meterW - 4 - tagW - 3;
+        drawPixelText(ctx, amt, (mx + 3 + midR) / 2, cy - 3.5 * apx, apx, col, 'center');
     } else {
-        drawPixelText(ctx, 'FARE', 6, 5, 1, '#ffe14d', 'left');
-        drawPixelText(ctx, '--', meterW / 2, 15, 3, '#666', 'center');
+        drawPixelText(ctx, 'FARE', mx + 5, cy - 3.5, 1, '#ffe14d', 'left');
+        drawPixelText(ctx, '--', mx + meterW / 2 + 8, cy - 6, 1.75, '#666', 'center');
     }
+    UI.fareMeterBox = { x: mx, y: my, w: meterW, h: meterH };
     if (taxi && taxi.landed && taxi.landedPad === 'fuel' && G.state === 'playing') {
         ctx.font = 'bold 11px monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffcc55';
-        ctx.fillText(G.fuel >= fmax - 0.01 ? 'TANK FULL' : (G.score <= 0 ? 'NO CASH' : 'REFUELLING'), 6, meterH + 14);
+        ctx.fillText(G.fuel >= fmax - 0.01 ? 'TANK FULL' : (G.score <= 0 ? 'NO CASH' : 'REFUELLING'), 6, H + 14);
     }
     ctx.restore();
 }
@@ -4074,33 +4508,476 @@ function drawRequestLabel(ctx, cw, ch) {
     G.requestLabelBox = { x: x - 5, y: top - 4, w: wpx + 10, h: 7 * px + 8 };
 }
 
-function drawWalkingPerson(ctx, x, y, phase, paused) {
-    const swing = paused ? 0 : Math.sin(phase || 0) * 3;
-    ctx.fillStyle = '#ff7ad9';
-    ctx.beginPath(); ctx.arc(x, y - 22, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.fillRect(x - 4, y - 16, 8, 10);
-    ctx.strokeStyle = '#ff7ad9'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x - 1, y - 6); ctx.lineTo(x - 1 - swing, y); ctx.moveTo(x + 1, y - 6); ctx.lineTo(x + 1 + swing, y); ctx.stroke();
+// rev 7: detailed passenger from the 35B draft, recoloured bright so it reads at phone scale
+function drawFarePerson(ctx, x, y, opts) {
+    const { walking, phase, paused, facing, boarding } = opts;
+    const f = facing || 1;
+    const b = boarding || 0;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(f, 1);
+    ctx.lineJoin = 'round';
+
+    // Lean toward cab when boarding
+    if (b > 0) {
+        ctx.rotate(-0.15 * b);
+        ctx.translate(b * 3, 0);
+    }
+
+    // Animation phase
+    const walkCycle = walking && !paused ? Math.sin(phase * 6) : 0;
+    const armSwing = walkCycle * 0.4;
+    const legSwing = walkCycle * 0.5;
+
+    // ââ Soft shadow on pad ââââââââââââââââââââââââââââââââââââââââââââââââ
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 6, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ââ Legs ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
+    const legLen = 7;
+    const legW = 2.2;
+    const hipY = -legLen;
+
+    for (const side of [-1, 1]) {
+        const swing = legSwing * side;
+        ctx.save();
+        ctx.translate(side * 2.5, hipY);
+        ctx.rotate(swing * 0.3);
+
+        // Leg gradient
+        const legGrad = ctx.createLinearGradient(0, 0, 0, legLen);
+        legGrad.addColorStop(0, '#2a3040');
+        legGrad.addColorStop(1, '#1a1e28');
+        ctx.fillStyle = legGrad;
+        ctx.beginPath();
+        ctx.roundRect(-legW / 2, 0, legW, legLen, 1);
+        ctx.fill();
+
+        // Shoe
+        ctx.fillStyle = '#1a1a1a';
+        ctx.beginPath();
+        ctx.roundRect(-legW / 2 - 0.5, legLen - 1.5, legW + 1.5, 2.5, 0.8);
+        ctx.fill();
+        // Shoe highlight
+        ctx.fillStyle = 'rgba(80, 90, 110, 0.4)';
+        ctx.beginPath();
+        ctx.roundRect(-legW / 2, legLen - 1.5, legW + 0.5, 0.8, 0.3);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    // ââ Body / Jacket âââââââââââââââââââââââââââââââââââââââââââââââââââââ
+    const bodyTop = -legLen - 11;
+    const bodyBot = -legLen;
+    const bodyW = 8;
+
+    // Jacket gradient
+    const jacketGrad = ctx.createLinearGradient(0, bodyTop, 0, bodyBot);
+    jacketGrad.addColorStop(0, '#ff5fa8');
+    jacketGrad.addColorStop(0.4, '#f0408f');
+    jacketGrad.addColorStop(1, '#c42a72');
+    ctx.fillStyle = jacketGrad;
+    ctx.beginPath();
+    ctx.roundRect(-bodyW / 2, bodyTop, bodyW, bodyBot - bodyTop, 2);
+    ctx.fill();
+
+    // Jacket shading (side)
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+    ctx.beginPath();
+    ctx.roundRect(bodyW / 2 - 2, bodyTop + 1, 2, bodyBot - bodyTop - 2, 1);
+    ctx.fill();
+
+    // Collar
+    ctx.fillStyle = '#ffd1e8';
+    ctx.beginPath();
+    ctx.moveTo(-2.5, bodyTop);
+    ctx.lineTo(0, bodyTop + 2);
+    ctx.lineTo(2.5, bodyTop);
+    ctx.closePath();
+    ctx.fill();
+
+    // Jacket center line
+    ctx.strokeStyle = 'rgba(60, 70, 90, 0.5)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(0, bodyTop + 2);
+    ctx.lineTo(0, bodyBot - 1);
+    ctx.stroke();
+
+    // ââ Arms ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
+    const armLen = 8;
+    const armW = 1.8;
+    const shoulderY = bodyTop + 1.5;
+
+    for (const side of [-1, 1]) {
+        const swing = armSwing * side;
+        ctx.save();
+        ctx.translate(side * (bodyW / 2 + 0.5), shoulderY);
+        ctx.rotate(swing);
+
+        // Arm
+        const armGrad = ctx.createLinearGradient(0, 0, 0, armLen);
+        armGrad.addColorStop(0, '#ff5fa8');
+        armGrad.addColorStop(1, '#d6337f');
+        ctx.fillStyle = armGrad;
+        ctx.beginPath();
+        ctx.roundRect(-armW / 2, 0, armW, armLen, 0.8);
+        ctx.fill();
+
+        // Hand
+        ctx.fillStyle = '#e8c8a8';
+        ctx.beginPath();
+        ctx.arc(0, armLen + 0.5, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    // ââ Head ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
+    const headY = bodyTop - 5;
+    const headR = 4.5;
+
+    // Neck
+    ctx.fillStyle = '#e0c0a0';
+    ctx.beginPath();
+    ctx.roundRect(-1.5, bodyTop - 2, 3, 3, 0.5);
+    ctx.fill();
+
+    // Head circle
+    const headGrad = ctx.createRadialGradient(-1, headY - 1, 0, 0, headY, headR);
+    headGrad.addColorStop(0, '#f5dcc8');
+    headGrad.addColorStop(0.7, '#e8c8a8');
+    headGrad.addColorStop(1, '#d4a880');
+    ctx.fillStyle = headGrad;
+    ctx.beginPath();
+    ctx.arc(0, headY, headR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair
+    ctx.fillStyle = '#2a1a0a';
+    ctx.beginPath();
+    ctx.arc(0, headY - 1, headR, Math.PI, 0);
+    ctx.quadraticCurveTo(headR, headY - headR + 1, headR - 1, headY - headR);
+    ctx.quadraticCurveTo(0, headY - headR - 1.5, -headR + 1, headY - headR);
+    ctx.quadraticCurveTo(-headR, headY - headR + 1, -headR, headY - 1);
+    ctx.closePath();
+    ctx.fill();
+
+    // Face hint â eyes
+    ctx.fillStyle = '#1a1a2a';
+    ctx.beginPath();
+    ctx.arc(-1.5, headY, 0.7, 0, Math.PI * 2);
+    ctx.arc(1.5, headY, 0.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Mouth hint
+    ctx.strokeStyle = 'rgba(150, 80, 60, 0.5)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.arc(0, headY + 2, 1.2, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+
+    // ââ Optional bag/suitcase âââââââââââââââââââââââââââââââââââââââââââââ
+    if (b < 0.5) {
+        ctx.save();
+        ctx.translate(-bodyW / 2 - 2, bodyBot - 3);
+        ctx.fillStyle = '#4a3520';
+        ctx.beginPath();
+        ctx.roundRect(-2, 0, 4, 5, 1);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(100, 80, 50, 0.5)';
+        ctx.beginPath();
+        ctx.roundRect(-1.5, 0.5, 3, 1, 0.3);
+        ctx.fill();
+        // Handle
+        ctx.strokeStyle = '#3a2a15';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.5, Math.PI, 0);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    ctx.restore();
 }
 
+function drawWalkingPerson(ctx, x, y, phase, paused) {
+    drawFarePerson(ctx, x, y, { walking: true, phase: phase, paused: paused, facing: 1, boarding: 0 });
+}
+
+// rev 7: animated title screen, built on the 35B backdrop/logo draft
+function hash(i) {
+    let x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+    return x - Math.floor(x);
+}
+
+function drawTitleBackdrop(ctx, cw, ch, t) {
+    // ââ Deep gradient sky âââââââââââââââââââââââââââââââââââââââââââââââââ
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, ch);
+    skyGrad.addColorStop(0, '#0a0515');
+    skyGrad.addColorStop(0.3, '#0f0a25');
+    skyGrad.addColorStop(0.6, '#15102a');
+    skyGrad.addColorStop(1, '#0a0818');
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // ââ Parallax starfield ââââââââââââââââââââââââââââââââââââââââââââââââ
+    const starCount = 80;
+    for (let i = 0; i < starCount; i++) {
+        const baseX = hash(i) * cw * 1.5;
+        const starY = hash(i + 100) * ch * 0.7;
+        const speed = 0.3 + hash(i + 200) * 0.4;
+        const starX = ((baseX - t * speed * 30) % (cw * 1.5) + cw * 1.5) % (cw * 1.5) - cw * 0.25;
+        const size = 0.5 + hash(i + 300) * 1.2;
+        const twinkle = 0.5 + 0.5 * Math.sin(t * 2 + i * 0.7);
+        const alpha = 0.3 + 0.5 * twinkle;
+
+        ctx.fillStyle = `rgba(200, 220, 255, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(starX, starY, size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // ââ Distant neon city skyline âââââââââââââââââââââââââââââââââââââââââ
+    const skylineY = ch * 0.75;
+    const buildingCount = 25;
+    for (let i = 0; i < buildingCount; i++) {
+        const baseX = hash(i + 500) * cw * 2;
+        const speed = 0.15 + hash(i + 600) * 0.1;
+        const bx = ((baseX - t * speed * 20) % (cw * 2) + cw * 2) % (cw * 2) - cw * 0.5;
+        const bw = 15 + hash(i + 700) * 25;
+        const bh = 30 + hash(i + 800) * 80;
+        const by = skylineY - bh;
+
+        // Building silhouette
+        ctx.fillStyle = `rgba(15, 12, 30, 0.8)`;
+        ctx.fillRect(bx, by, bw, bh);
+
+        // Lit windows
+        const windowRows = Math.floor(bh / 8);
+        const windowCols = Math.floor(bw / 6);
+        for (let r = 0; r < windowRows; r++) {
+            for (let c = 0; c < windowCols; c++) {
+                if (hash(i * 100 + r * 10 + c) > 0.6) {
+                    const wx = bx + 2 + c * 6;
+                    const wy = by + 3 + r * 8;
+                    const flicker = 0.4 + 0.3 * Math.sin(t * 1.5 + i + r * c);
+                    const hue = hash(i + r * c) > 0.5 ? '100, 180, 255' : '255, 150, 80';
+                    ctx.fillStyle = `rgba(${hue}, ${flicker})`;
+                    ctx.fillRect(wx, wy, 3, 4);
+                }
+            }
+        }
+    }
+
+    // ââ Horizontal speed streaks ââââââââââââââââââââââââââââââââââââââââââ
+    const streakCount = 12;
+    for (let i = 0; i < streakCount; i++) {
+        const baseX = hash(i + 1000) * cw * 2;
+        const speed = 1.5 + hash(i + 1100) * 2;
+        const sx = ((baseX - t * speed * 100) % (cw * 2) + cw * 2) % (cw * 2) - cw * 0.5;
+        const sy = hash(i + 1200) * ch;
+        const len = 40 + hash(i + 1300) * 80;
+        const alpha = 0.15 + 0.1 * Math.sin(t * 3 + i);
+
+        const streakGrad = ctx.createLinearGradient(sx, sy, sx + len, sy);
+        streakGrad.addColorStop(0, `rgba(100, 180, 255, 0)`);
+        streakGrad.addColorStop(0.5, `rgba(100, 180, 255, ${alpha})`);
+        streakGrad.addColorStop(1, `rgba(100, 180, 255, 0)`);
+        ctx.strokeStyle = streakGrad;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + len, sy);
+        ctx.stroke();
+    }
+
+    // ââ Glow/bloom soft lights ââââââââââââââââââââââââââââââââââââââââââââ
+    const glowCount = 5;
+    for (let i = 0; i < glowCount; i++) {
+        const gx = hash(i + 2000) * cw;
+        const gy = hash(i + 2100) * ch * 0.6 + ch * 0.2;
+        const gr = 30 + hash(i + 2200) * 50;
+        const pulse = 0.5 + 0.3 * Math.sin(t * 1.2 + i * 1.3);
+        const hue = i % 2 === 0 ? '80, 150, 255' : '255, 100, 150';
+
+        const glowGrad = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+        glowGrad.addColorStop(0, `rgba(${hue}, ${0.15 * pulse})`);
+        glowGrad.addColorStop(0.5, `rgba(${hue}, ${0.08 * pulse})`);
+        glowGrad.addColorStop(1, `rgba(${hue}, 0)`);
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(gx, gy, gr, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // ââ Lens flare / light sweep ââââââââââââââââââââââââââââââââââââââââââ
+    const sweepX = ((t * 0.3) % 2 - 0.5) * cw * 2;
+    const sweepGrad = ctx.createLinearGradient(sweepX - 100, 0, sweepX + 100, ch);
+    sweepGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    sweepGrad.addColorStop(0.4, 'rgba(200, 230, 255, 0.08)');
+    sweepGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.15)');
+    sweepGrad.addColorStop(0.6, 'rgba(200, 230, 255, 0.08)');
+    sweepGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = sweepGrad;
+    ctx.fillRect(0, 0, cw, ch);
+
+    // Lens flare spots
+    const flareX = sweepX;
+    const flareY = ch * 0.3;
+    for (let i = 0; i < 4; i++) {
+        const fx = flareX + (i - 1.5) * 40;
+        const fy = flareY + i * 20;
+        const fr = 8 + i * 4;
+        const fAlpha = 0.1 * (1 - i * 0.2);
+
+        const flareGrad = ctx.createRadialGradient(fx, fy, 0, fx, fy, fr);
+        flareGrad.addColorStop(0, `rgba(255, 255, 255, ${fAlpha})`);
+        flareGrad.addColorStop(0.5, `rgba(200, 230, 255, ${fAlpha * 0.5})`);
+        flareGrad.addColorStop(1, 'rgba(150, 200, 255, 0)');
+        ctx.fillStyle = flareGrad;
+        ctx.beginPath();
+        ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+        ctx.fill();
+    }
+}
+
+function drawTitleCab(ctx, cw, ch, t) {
+    const cycleDuration = 7;
+    const progress = (t % cycleDuration) / cycleDuration;
+    const cabX = -140 + progress * (cw + 280);
+    const portraitT = ch > cw;
+    const cabY = (portraitT ? ch * 0.30 : ch * 0.225) + Math.sin(t * 2.2) * 5;
+    const k = portraitT ? 1.7 : 1.35;
+
+    ctx.save();
+    const trailLen = 75 * k;
+    for (let i = 0; i < 3; i++) {
+        const yy = cabY + (i - 1) * 2.5 * k;
+        const g = ctx.createLinearGradient(cabX - trailLen, yy, cabX, yy);
+        g.addColorStop(0, 'rgba(90, 180, 255, 0)');
+        g.addColorStop(1, i === 1 ? 'rgba(190, 235, 255, 0.75)' : 'rgba(120, 200, 255, 0.45)');
+        ctx.strokeStyle = g; ctx.lineWidth = i === 1 ? 3 : 1.6;
+        ctx.beginPath(); ctx.moveTo(cabX - trailLen, yy); ctx.lineTo(cabX - 9 * k, yy); ctx.stroke();
+    }
+    const bg = ctx.createRadialGradient(cabX, cabY + 8, 0, cabX, cabY + 8, 23 * k);
+    bg.addColorStop(0, 'rgba(90, 190, 255, 0.45)');
+    bg.addColorStop(1, 'rgba(40, 100, 255, 0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.ellipse(cabX, cabY + 10, 25 * k, 8 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    const saved = taxi;
+    const savedThrust = input.thrust;
+    taxi = { x: 0, y: 0, face: 1, gearDown: false, gearAnim: 0, angle: -0.04, vx: 0 };
+    input.thrust = false;
+    ctx.save();
+    ctx.translate(cabX, cabY);
+    ctx.scale(k / 1.25, k / 1.25);
+    ctx.shadowBlur = 18; ctx.shadowColor = 'rgba(120, 200, 255, 0.8)';
+    drawTaxi(ctx);
+    ctx.restore();
+    taxi = saved;
+    input.thrust = savedThrust;
+}
+
+
+
+// rev 7: TILT / ARROWS mode choice
+function drawModeChoice(ctx, cx, cy, w) {
+    const h = 30, gap = 8;
+    const bw = (w - gap * 2) / 3;
+    UI.modeCtl = ['tilt', 'arrows', 'thumb'].map((mode, i) => ({ mode, x: cx - w / 2 + bw / 2 + i * (bw + gap), y: cy, w: bw, h: h }));
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#cfe8ff';
+    ctx.fillText('CONTROLS', cx, cy - h / 2 - 6);
+    for (const b of UI.modeCtl) {
+        const on = ControlMode.mode === b.mode;
+        ctx.fillStyle = on ? 'rgba(77, 210, 255, 0.35)' : 'rgba(0, 0, 30, 0.75)';
+        ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+        ctx.strokeStyle = on ? '#4dd2ff' : '#556'; ctx.lineWidth = on ? 2.5 : 1.5;
+        ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+        ctx.fillStyle = on ? '#ffffff' : '#99a';
+        ctx.font = b.mode === 'thumb' ? 'bold 11px monospace' : 'bold 13px monospace';
+        ctx.fillText(b.mode === 'tilt' ? 'TILT' : (b.mode === 'arrows' ? 'ARROWS' : 'THUMB PAD'), b.x, b.y + 4);
+    }
+    ctx.restore();
+}
+
+// rev 7: tilt sensitivity slider (50%-200%), drawn on the start screen and the pause menu.
+function drawSensSlider(ctx, cx, cy, w) {
+    const x = cx - w / 2;
+    UI.sensSlider = { x: x, y: cy, w: w };
+    const f = (TiltSens.pct - 50) / 150;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#cfe8ff';
+    ctx.fillText('TILT SENSITIVITY  ' + TiltSens.pct + '%', cx, cy - 16);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(x, cy); ctx.lineTo(x + w, cy); ctx.stroke();
+    ctx.strokeStyle = '#4dd2ff'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(x, cy); ctx.lineTo(x + w * f, cy); ctx.stroke();
+    const dx = x + w * (50 / 150);
+    ctx.strokeStyle = 'rgba(255,225,77,0.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(dx, cy - 8); ctx.lineTo(dx, cy + 8); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + w * f, cy, 13, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.strokeStyle = '#4dd2ff'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.font = '10px monospace'; ctx.fillStyle = '#8aa';
+    ctx.fillText('50%', x, cy + 24); ctx.fillText('200%', x + w, cy + 24);
+    ctx.restore();
+}
+
+let titleT0 = null;
 function drawStartScreen(ctx, cw, ch) {
-    const t = performance.now();
-    ctx.textAlign = 'center';
-    drawPixelText(ctx, 'STAR CAB', cw / 2 + 2, 14 + 2, 5, '#1a1a55', 'center');
-    drawPixelText(ctx, 'STAR CAB', cw / 2, 14, 5, arcadeColor(t), 'center');
+    const now = performance.now();
+    if (titleT0 === null) titleT0 = now;
+    const t = (now - titleT0) / 1000;
+    const portrait = ch > cw;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawTitleBackdrop(ctx, cw, ch, t);
+    drawTitleCab(ctx, cw, ch, t);
+    ctx.restore();
+
+    const logoPx = portrait ? 5 : 6;
+    const logoY = portrait ? ch * 0.10 : 16;
+    drawTitleLogo(ctx, cw / 2, logoY, t, logoPx);
     ctx.font = '12px monospace'; ctx.fillStyle = '#9fb4d8'; ctx.textAlign = 'center';
-    ctx.fillText('Inspired by Space Taxi (1984)', cw / 2, 57);
-    // table on the left half, buttons on the right half
-    const leftCx = cw * 0.30, rightCx = cw * 0.74;
-    drawHighScoreTable(ctx, leftCx, 66, 2, G.menuHighlightRank === undefined ? -1 : G.menuHighlightRank, t);
-    UI.startBtn = { x: rightCx, y: ch * 0.42, w: 210, h: 50 };
-    UI.lvlBtn = { x: rightCx, y: ch * 0.42 + 66, w: 210, h: 50 };
-    drawArcadeButton(ctx, UI.startBtn, 'START', '#3dff8a');
-    drawArcadeButton(ctx, UI.lvlBtn, 'LEVEL SELECT', '#4dd2ff');
-    drawPixelText(ctx, 'BEST ' + money(bestScoreNow()), rightCx, ch * 0.42 - 52, 3, '#ffe14d', 'center');
-    ctx.font = '12px monospace'; ctx.fillStyle = '#aaa';
-    ctx.fillText('Tilt to steer - THRUST - GEAR down to land', rightCx, ch - 34);
-    if (!Tilt.available) ctx.fillText('Tilt not detected - arrow keys steer', rightCx, ch - 18);
+    ctx.fillText('Inspired by Space Taxi (1984)', cw / 2, logoY + logoPx * 7 + 16);
+
+    if (portrait) {
+        UI.startBtn = { x: cw / 2, y: ch * 0.50, w: 220, h: 54 };
+        UI.lvlBtn = { x: cw / 2, y: ch * 0.50 + 68, w: 220, h: 54 };
+        drawArcadeButton(ctx, UI.startBtn, 'START', '#3dff8a');
+        drawArcadeButton(ctx, UI.lvlBtn, 'LEVEL SELECT', '#4dd2ff');
+        drawPixelText(ctx, 'BEST ' + money(bestScoreNow()), cw / 2, ch * 0.50 - 46, 2.5, '#ffe14d', 'center');
+        drawHighScoreTable(ctx, cw / 2, ch * 0.50 + 104, 1.25, G.menuHighlightRank === undefined ? -1 : G.menuHighlightRank, now);
+        drawModeChoice(ctx, cw / 2, ch - 112, Math.min(240, cw * 0.62));
+        if (ControlMode.mode !== 'arrows') drawSensSlider(ctx, cw / 2, ch - 62, Math.min(260, cw * 0.66));
+        else UI.sensSlider = null;
+    } else {
+        const leftCx = cw * 0.27, rightCx = cw * 0.75;
+        drawHighScoreTable(ctx, leftCx, Math.max(118, ch * 0.30), 1.5, G.menuHighlightRank === undefined ? -1 : G.menuHighlightRank, now);
+        UI.startBtn = { x: rightCx, y: ch * 0.50, w: 210, h: 48 };
+        UI.lvlBtn = { x: rightCx, y: ch * 0.50 + 60, w: 210, h: 48 };
+        drawArcadeButton(ctx, UI.startBtn, 'START', '#3dff8a');
+        drawArcadeButton(ctx, UI.lvlBtn, 'LEVEL SELECT', '#4dd2ff');
+        drawPixelText(ctx, 'BEST ' + money(bestScoreNow()), rightCx, ch * 0.50 - 44, 2.5, '#ffe14d', 'center');
+        drawModeChoice(ctx, rightCx, ch - 84, 200);
+        if (ControlMode.mode !== 'arrows') drawSensSlider(ctx, rightCx, ch - 40, Math.min(230, cw * 0.28));
+        else UI.sensSlider = null;
+    }
+    ctx.font = '11px monospace'; ctx.fillStyle = '#aab'; ctx.textAlign = 'center';
+
     drawSpeakerIcon(ctx, cw - 22, 18, 18, Voice.muted);
     UI.speakerBtn = { x: cw - 22, y: 18, r: 16 };
 }
