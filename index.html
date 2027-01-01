@@ -111,7 +111,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.7.0",
+    version: "0.8.0",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -184,7 +184,7 @@ TiltSens.load();
 const ControlMode = {
     key: 'starcab_controlMode', mode: 'tilt',
     load() { try { const v = localStorage.getItem(this.key); if (v === 'arrows' || v === 'tilt' || v === 'thumb') this.mode = v; } catch (e) {} },
-    set(m) { this.mode = m; try { localStorage.setItem(this.key, m); } catch (e) {} if (typeof resize === 'function') resize(); },
+    set(m) { const changed = this.mode !== m; this.mode = m; if (changed && m === 'tilt') TiltHint.reset(); try { localStorage.setItem(this.key, m); } catch (e) {} if (typeof resize === 'function') resize(); },
     arrows() { return this.mode === 'arrows'; },
     thumb() { return this.mode === 'thumb'; },
     hit(px, py) {
@@ -301,6 +301,13 @@ function screenToWorld(sx, sy) { return { x: (sx - offsetX) / scale, y: (sy - of
 
 window.addEventListener('keydown', e => {
     initAudio();
+    if (Menu8.view) {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+        if (e.code === 'Escape') m8set(null);
+        else if (Menu8.view === 'howto' && e.code === 'ArrowRight') m8moveCard(1);
+        else if (Menu8.view === 'howto' && e.code === 'ArrowLeft') m8moveCard(-1);
+        return;
+    }
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     input.keys[e.code] = true;
     if (e.code === 'Enter' && G.state === 'menu') startNewGame();
@@ -325,7 +332,7 @@ function tryFullscreen() {
     } catch (e) {}
 }
 
-function goMenu() { G.state = 'menu'; UI.thrustBtn.active = false; releaseArrows(); }
+function goMenu() { G.state = 'menu'; if (window.SpaceTaxi) m8set(null); UI.thrustBtn.active = false; releaseArrows(); }
 function releaseArrows() { for (const ab of [UI.leftBtn, UI.rightBtn]) if (ab) { ab.active = false; ab.id = null; } ThumbPad.end(); }
 function inBox(px, py, cx, cy, w, h) { return Math.abs(px - cx) <= w / 2 && Math.abs(py - cy) <= h / 2; }
 
@@ -335,6 +342,10 @@ canvas.addEventListener('pointerdown', e => {
     initAudio();
     tryFullscreen();
     const cw = window.innerWidth, ch = window.innerHeight;
+    if (Menu8.view || G.state === 'menu' || G.state === 'paused') {
+        if (G.showStats) { G.showStats = false; return; }
+        if (menuPointerDown8(e, px, py, cw, ch)) return;
+    }
     if (G.showStats) { G.showStats = false; return; }
     if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state) && py < TUNING.headerHeight + 14 && px > 118 && px < 118 + 330) {
         clearTimeout(G.statsPressTimer);
@@ -372,7 +383,7 @@ canvas.addEventListener('pointerdown', e => {
             const r = Math.floor(i/cols), c = i % cols;
             const bx = startX + c * (btnW + pad), by = startY + r * (btnH + pad);
             if (wp.x > bx && wp.x < bx + btnW && wp.y > by && wp.y < by + btnH) {
-                if (i < G.progress) { G.levelIndex = i; G.levelStartScore = G.score; G.sameLevelRetry = false; initLevel(i); beginCalibration(); }
+                if (i < G.progress) { MotionPerm.requestForAction(); G.levelIndex = i; G.levelStartScore = G.score; G.sameLevelRetry = false; initLevel(i); beginCalibration(); }
                 return;
             }
         }
@@ -443,21 +454,47 @@ canvas.addEventListener('pointercancel', e => {
 // rev 7.1: iOS (iPhone/iPad Safari) only delivers tilt after the player grants motion access from a tap.
 const MotionPerm = {
     asked: false,
-    request() {
-        if (this.asked) return;
+    granted: false,
+    early: false,
+    serial: 0,
+    request(retryEarly) {
+        if (this.granted) return;
+        if (this.asked && !(retryEarly && this.early)) return;
         const DOE = window.DeviceOrientationEvent;
         if (DOE && typeof DOE.requestPermission === 'function') {
             this.asked = true;
-            DOE.requestPermission().then(state => { if (state !== 'granted') this.asked = false; }).catch(() => { this.asked = false; });
+            this.early = false;
+            const serial = ++this.serial;
+            try {
+                DOE.requestPermission().then(state => {
+                    if (state === 'granted') { this.granted = true; this.asked = true; this.early = false; }
+                    else if (serial === this.serial && !this.granted) this.asked = false;
+                }).catch(() => { if (serial === this.serial && !this.granted) this.asked = false; });
+            } catch (err) { this.asked = false; }
         } else {
             this.asked = true;
         }
+    },
+    requestForAction() {
+        if (this.granted) return;
+        // iPhones deliver reliable user activation on touchend, which remains handled below.
+        const ev = window.event;
+        if (ev && ev.type === 'pointerdown' && ev.pointerType !== 'mouse' &&
+            (!navigator.userActivation || !navigator.userActivation.isActive)) {
+            this.pendingTap = true;
+            return;
+        }
+        this.request();
     }
 };
-['touchend', 'click'].forEach(ev => window.addEventListener(ev, () => MotionPerm.request(), { passive: true }));
+['touchend', 'click'].forEach(ev => window.addEventListener(ev, () => {
+    MotionPerm.pendingTap = false;
+    MotionPerm.request(true);
+}, { passive: true }));
 
 window.addEventListener('deviceorientation', e => {
     if (e.beta !== null && e.gamma !== null) {
+        TiltHint.seen = true;
         const angle = screen.orientation ? screen.orientation.angle : (window.orientation || 0);
         Tilt.feed(e.beta, e.gamma, angle);
     }
@@ -485,6 +522,7 @@ function tickCalibration(dt) {
 }
 
 function startNewGame() {
+    MotionPerm.requestForAction();
     Voice.prime();
     G.menuHighlightRank = -1;
     G.score = 0; G.lives = 3; G.levelStartScore = 0; G.sameLevelRetry = false; initLevel(0); beginCalibration();
@@ -1228,6 +1266,7 @@ function endRun(nextState) {
 function bestScoreNow() { return Math.max(G.bestScore || 0, HighScores.best()); }
 
 function initLevel(idx) {
+    try { TiltHint.reset(); } catch (e) { if (!(e instanceof ReferenceError)) throw e; }
     currentLevel = JSON.parse(JSON.stringify(LEVELS[idx]));
     G.levelIndex = idx; 
     const T = tune(idx);
@@ -1791,7 +1830,7 @@ function initAudio() {
 }
 
 function sfx(name) {
-    if (!audioCtx) return;
+    if (!audioCtx || Voice.muted) return;
     if (audioCtx.state === 'suspended') audioCtx.resume();
     
     const now = audioCtx.currentTime;
@@ -4321,16 +4360,9 @@ function render() {
         drawCountdown(ctx, cw, ch);
     }
     if (G.showStats) drawStats(ctx, cw, ch);
+    drawTiltHint8(ctx, cw, ch);
     if (G.state === 'paused') {
-        ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0,0,cw,ch);
-        ctx.font = '40px monospace'; ctx.fillText('PAUSED', cw/2, ch/2 - 40);
-        const compact = ch < 500;
-        drawMenuButton(ctx, cw/2, ch/2 + (compact ? -36 : 20), 150, compact ? 40 : 50, 'RESUME');
-        drawMenuButton(ctx, cw/2, ch/2 + (compact ? 12 : 90), 150, compact ? 40 : 50, 'MENU');
-        drawModeChoice(ctx, cw / 2, ch / 2 + (compact ? 66 : 160), Math.min(220, cw * 0.55));
-        if (ControlMode.mode !== 'arrows') drawSensSlider(ctx, cw / 2, Math.min(ch - 30, ch / 2 + (compact ? 116 : 220)), Math.min(240, cw * 0.6));
-        else UI.sensSlider = null;
-    } else if (G.state === 'crashed') {
+        drawPause8(ctx, cw, ch);    } else if (G.state === 'crashed') {
         ctx.fillStyle = G.finalCrash ? 'rgba(255,0,0,0.10)' : 'rgba(255,0,0,0.3)'; ctx.fillRect(0,0,cw,ch);
         ctx.font = '40px monospace'; ctx.fillText('CRASHED!', cw/2, ch/2 - 20);
         ctx.font = '20px monospace'; ctx.fillText(G.crashMsg, cw/2, ch/2 + 30);
@@ -4346,6 +4378,7 @@ function render() {
     } else if (G.state === 'initials') {
         Initials.draw(ctx, cw, ch, performance.now());
     }
+    drawMenus8(ctx, cw, ch);
 }
 
 function drawMenuButton(ctx, cx, cy, w, h, text) {
@@ -4866,9 +4899,9 @@ function drawTitleCab(ctx, cw, ch, t) {
     const cycleDuration = 7;
     const progress = (t % cycleDuration) / cycleDuration;
     const cabX = -140 + progress * (cw + 280);
-    const portraitT = ch > cw;
-    const cabY = (portraitT ? ch * 0.30 : ch * 0.225) + Math.sin(t * 2.2) * 5;
-    const k = portraitT ? 1.7 : 1.35;
+    const L = homeLayout8(cw, ch);
+    const cabY = L.cabY + Math.sin(t * 2.2) * 2;
+    const k = L.cabK;
 
     ctx.save();
     const trailLen = 75 * k;
@@ -4903,30 +4936,6 @@ function drawTitleCab(ctx, cw, ch, t) {
 
 
 
-// rev 7: TILT / ARROWS mode choice
-function drawModeChoice(ctx, cx, cy, w) {
-    const h = 30, gap = 8;
-    const bw = (w - gap * 2) / 3;
-    UI.modeCtl = ['tilt', 'arrows', 'thumb'].map((mode, i) => ({ mode, x: cx - w / 2 + bw / 2 + i * (bw + gap), y: cy, w: bw, h: h }));
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
-    ctx.fillStyle = '#cfe8ff';
-    ctx.fillText('CONTROLS', cx, cy - h / 2 - 6);
-    for (const b of UI.modeCtl) {
-        const on = ControlMode.mode === b.mode;
-        ctx.fillStyle = on ? 'rgba(77, 210, 255, 0.35)' : 'rgba(0, 0, 30, 0.75)';
-        ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
-        ctx.strokeStyle = on ? '#4dd2ff' : '#556'; ctx.lineWidth = on ? 2.5 : 1.5;
-        ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
-        ctx.fillStyle = on ? '#ffffff' : '#99a';
-        ctx.font = b.mode === 'thumb' ? 'bold 11px monospace' : 'bold 13px monospace';
-        ctx.fillText(b.mode === 'tilt' ? 'TILT' : (b.mode === 'arrows' ? 'ARROWS' : 'THUMB PAD'), b.x, b.y + 4);
-    }
-    ctx.restore();
-}
-
-// rev 7: tilt sensitivity slider (50%-200%), drawn on the start screen and the pause menu.
 function drawSensSlider(ctx, cx, cy, w) {
     const x = cx - w / 2;
     UI.sensSlider = { x: x, y: cy, w: w };
@@ -4952,50 +4961,619 @@ function drawSensSlider(ctx, cx, cy, w) {
     ctx.restore();
 }
 
+function drawHowToArt(ctx, index, t) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  var bob = Math.sin(t * 2) * 3;
+  var pulse = 0.5 + 0.5 * Math.sin(t * 3);
+
+  switch (index) {
+    case 0: {
+      // Controls card: 35B draft, reviewed with labelled controls and THRUST.
+      var cx = 170, cy = 53 + bob;
+      helpCab(ctx, cx, cy, 1.2, false);
+      helpArrow(ctx, cx - 58, cy, cx - 94, cy, '#4dd2ff');
+      helpArrow(ctx, cx + 58, cy, cx + 94, cy, '#4dd2ff');
+      helpArrow(ctx, cx, cy - 19, cx, cy - 43, '#3dff8a');
+      var by = 143;
+      ctx.save();
+      ctx.translate(43, by);
+      ctx.rotate(-0.25);
+      ctx.fillStyle = '#1a1a2e';
+      ctx.strokeStyle = '#9fb4d8';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-18, -29, 36, 58, 6); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4dd2ff'; ctx.fillRect(-7, 20, 14, 2);
+      ctx.restore();
+
+      ctx.fillStyle = '#122044';
+      ctx.strokeStyle = '#4dd2ff'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(119, by, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(163, by, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      helpArrow(ctx, 128, by, 110, by, '#ffffff');
+      helpArrow(ctx, 154, by, 172, by, '#ffffff');
+
+      ctx.fillStyle = '#122044';
+      ctx.beginPath(); ctx.arc(247, by, 25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4dd2ff';
+      ctx.beginPath(); ctx.arc(253, by, 11, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#164c32'; ctx.strokeStyle = '#3dff8a';
+      ctx.beginPath(); ctx.arc(348, by, 25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      helpArrow(ctx, 348, by + 12, 348, by - 13, '#ffffff');
+      ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('TILT', 43, 185);
+      ctx.fillText('ARROWS', 141, 185);
+      ctx.fillText('THUMB PAD', 247, 185);
+      ctx.fillText('THRUST', 348, 185);
+      break;
+    }
+    case 1: {
+      // Landing card
+      ctx.font = 'bold 14px sans-serif';
+      // Left: good landing
+      helpPad(ctx, 110, 160, 1);
+      helpCab(ctx, 110, 138.75, 1, true);
+      // Green check
+      ctx.strokeStyle = '#0f0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(155, 100); ctx.lineTo(165, 112); ctx.lineTo(180, 90);
+      ctx.stroke();
+      ctx.fillStyle = '#0f0';
+      ctx.fillText('GEAR DOWN', 110, 185);
+
+      // Right: bad landing
+      helpPad(ctx, 300, 160, 2);
+      helpCab(ctx, 300, 110 + bob, 1, false);
+      // Red X
+      ctx.strokeStyle = '#f33';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(345, 90); ctx.lineTo(360, 105);
+      ctx.moveTo(360, 90); ctx.lineTo(345, 105);
+      ctx.stroke();
+      ctx.fillStyle = '#f33';
+      ctx.fillText('GEAR UP', 300, 185);
+      break;
+    }
+    case 2: {
+      // Passengers card
+      helpPad(ctx, 80, 165, 1);
+      helpPerson(ctx, 82, 165);
+      // Speech bubble
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.roundRect(45, 95, 74, 24, 8);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(76, 119); ctx.lineTo(82, 130); ctx.lineTo(88, 119);
+      ctx.fill();
+      ctx.fillStyle = '#000';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('PAD 2', 82, 107);
+
+      // Dashed arrow from left to right
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#4af';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(140, 140); ctx.lineTo(260, 140);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      helpArrow(ctx, 250, 140, 270, 140, '#4af');
+
+      // Flying cab in middle above
+      helpCab(ctx, 200, 80 + bob, 1, false);
+
+      // Right pad
+      helpPad(ctx, 320, 165, 2);
+
+      // Fare meter
+      ctx.fillStyle = '#222';
+      ctx.beginPath();
+      ctx.roundRect(280, 15, 100, 30, 6);
+      ctx.fill();
+      ctx.fillStyle = '#0f0';
+      ctx.fillRect(285, 35, 60 * pulse + 30, 6);
+      ctx.fillStyle = '#ff0';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('$150', 330, 25);
+      break;
+    }
+    case 3: {
+      // Fuel card
+      helpFuel(ctx, 240, 175);
+      helpCab(ctx, 112, 91 + bob, 1.5, true);
+      helpArrow(ctx, 112, 133, 112, 170, '#fa0');
+      ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#ffcc55';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('GEAR DOWN', 112, 45);
+      
+      break;
+    }
+    case 4: {
+      // Exit card
+      // Blue ceiling line
+      ctx.strokeStyle = '#4af';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(8, 28); ctx.lineTo(140, 28);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(260, 28); ctx.lineTo(392, 28);
+      ctx.stroke();
+      // Green markers at gap edges
+      ctx.fillStyle = '#0f0';
+      ctx.fillRect(137, 20, 6, 16);
+      ctx.fillRect(257, 20, 6, 16);
+      // Soft green glow below gap
+      var grd = ctx.createRadialGradient(200, 35, 5, 200, 35, 60);
+      grd.addColorStop(0, 'rgba(0,255,100,' + (0.3 + 0.15 * pulse) + ')');
+      grd.addColorStop(1, 'rgba(0,255,100,0)');
+      ctx.fillStyle = grd;
+      ctx.fillRect(140, 28, 120, 70);
+      // Cab flying upward through gap
+      helpCab(ctx, 200, 90 + bob, 1.2, false);
+      // Up arrow
+      helpArrow(ctx, 200, 65, 200, 40, '#0f0');
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillStyle = '#0f0';
+      ctx.fillText('EXIT', 200, 150);
+      break;
+    }
+    case 5: {
+      // Lives and high scores
+      for (var i = 0; i < 3; i++) {
+        helpCab(ctx, 120 + i * 80, 45 + bob * 0.5, 1, false);
+      }
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText('3 LIVES', 200, 80);
+
+      // High score table
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath();
+      ctx.roundRect(100, 95, 200, 90, 8);
+      ctx.fill();
+      ctx.fillStyle = '#fa0';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('HIGH SCORES', 200, 112);
+      ctx.fillStyle = '#ccc';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText('1  YOU    $1500', 200, 135);
+      ctx.fillText('2  ACE    $1200', 200, 155);
+      ctx.fillText('3  MAX    $900', 200, 175);
+      break;
+    }
+    case 6: {
+      // iPhone with motion dialog
+      helpCab(ctx, 57, 110 + bob, 1, false);
+      helpPerson(ctx, 350, 137);
+      ctx.fillStyle = '#25283b'; ctx.strokeStyle = '#a0a8c0'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(105, 5, 190, 190, 16); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#11172e';
+      ctx.beginPath(); ctx.roundRect(112, 13, 176, 174, 10); ctx.fill();
+      ctx.fillStyle = '#f1f2f5';
+      ctx.beginPath(); ctx.roundRect(117, 39, 166, 124, 10); ctx.fill();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#111111'; ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('Motion Access', 200, 58);
+      ctx.fillStyle = '#444444'; ctx.font = '12px sans-serif';
+      ctx.fillText('Star Cab wants to', 200, 79);
+      ctx.fillText('use motion sensors', 200, 94);
+      ctx.font = '12px sans-serif'; ctx.fillStyle = '#555555';
+      ctx.fillText("Don't Allow", 200, 148);
+      ctx.fillStyle = 'rgba(0,110,235,' + (0.8 + 0.2 * pulse) + ')';
+      ctx.beginPath(); ctx.roundRect(132, 106, 136, 28, 6); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('Allow', 200, 120);
+      break;
+    }
+  }
+  ctx.restore();
+}
+
+/* ======================= REV 8: home, options and how to play ======================= */
+const Menu8 = { view: null, card: 0, buttons: {}, swipe: null };
+
+function m8text(ctx, text, x, y, size, color, weight) {
+    ctx.font = (weight || '700') + ' ' + size + 'px system-ui, sans-serif';
+    ctx.fillStyle = color || '#ffffff';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y);
+}
+function m8btn(ctx, id, x, y, w, h, text, color, disabled) {
+    Menu8.buttons[id] = { x, y, w, h, disabled: !!disabled };
+    ctx.save();
+    ctx.globalAlpha = disabled ? 0.35 : 1;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 10);
+    ctx.fillStyle = id === 'start' ? 'rgba(20, 100, 65, 0.88)' : 'rgba(8, 14, 40, 0.88)';
+    ctx.fill();
+    ctx.strokeStyle = color || '#4dd2ff'; ctx.lineWidth = 2; ctx.stroke();
+    let fs = Math.min(19, Math.max(13, h * 0.40));
+    ctx.font = '800 ' + fs + 'px system-ui, sans-serif';
+    while (ctx.measureText(text).width > w - 12 && fs > 9) { fs -= 0.5; ctx.font = '800 ' + fs + 'px system-ui, sans-serif'; }
+    m8text(ctx, text, x, y + 0.5, fs, '#ffffff', '800');
+    ctx.restore();
+}
+function m8wrap(ctx, text, maxW) {
+    const out = [];
+    for (const para of text.split('\n')) {
+        let line = '';
+        for (const word of para.split(' ')) {
+            const test = line ? line + ' ' + word : word;
+            if (line && ctx.measureText(test).width > maxW) { out.push(line); line = word; }
+            else line = test;
+        }
+        out.push(line);
+    }
+    return out;
+}
+function m8set(view) {
+    clearTimeout(G.statsPressTimer);
+    Menu8.view = view; Menu8.card = 0; Menu8.buttons = {}; Menu8.swipe = null;
+    UI.modeCtl = null; UI.sensSlider = null; TiltSens.drag = null;
+}
+
+function homeLayout8(cw, ch) {
+    const portrait = ch > cw;
+    const logoPx = Math.min(portrait ? 5 : (ch < 360 ? 4 : 5), (cw - 100) / 47);
+    const logoY = portrait ? Math.max(16, Math.min(56, ch * 0.055)) : 8;
+    const creditY = logoY + 7 * logoPx + 17;
+    const cabK = portrait ? Math.min(1.7, Math.max(1.1, ch / 540)) : Math.min(1.35, Math.max(1, ch / 360));
+    const cabTop = creditY + 6;
+    const cabBand = 38 * cabK;
+    const cabY = cabTop + 16 * cabK;
+    const top = cabTop + cabBand + 8;
+    const bottom = ch - 12;
+    const ids = ['start', 'levels', 'howto', 'options'];
+    const buttons = {};
+    let scores;
+    if (portrait) {
+        const bw = Math.min(cw - 40, 360);
+        const gap = ch < 650 ? 7 : 10;
+        const bh = Math.min(54, Math.max(32, (bottom - top) * 0.105));
+        let end;
+        if (ch >= 600) {
+            ids.forEach((id, i) => { buttons[id] = { x: cw / 2, y: top + bh / 2 + i * (bh + gap), w: bw, h: bh }; });
+            end = top + 4 * bh + 3 * gap;
+        } else {
+            const half = (bw - gap) / 2;
+            ids.forEach((id, i) => {
+                buttons[id] = { x: cw / 2 + (i % 2 ? 1 : -1) * (half + gap) / 2, y: top + bh / 2 + Math.floor(i / 2) * (bh + gap), w: half, h: bh };
+            });
+            end = top + 2 * bh + gap;
+        }
+        const sy = end + 14, sw = Math.min(cw - 40, 420);
+        scores = { x: (cw - sw) / 2, y: sy, w: sw, h: Math.min(bottom - sy, 400) };
+    } else {
+        const avail = bottom - top;
+        const sw = Math.min(340, cw * 0.42);
+        scores = { x: cw * 0.27 - sw / 2, y: top, w: sw, h: avail };
+        const bw = Math.min(320, cw * 0.40);
+        const gap = Math.min(10, avail * 0.035);
+        const bh = Math.min(52, (avail - 3 * gap) / 4);
+        const y0 = top + Math.max(0, (avail - (4 * bh + 3 * gap)) / 2);
+        ids.forEach((id, i) => { buttons[id] = { x: cw * 0.74, y: y0 + bh / 2 + i * (bh + gap), w: bw, h: bh }; });
+    }
+    return { portrait, logoPx, logoY, creditY, cabK, cabY, top, scores, buttons };
+}
+
+function drawHomeScores8(ctx, r, now) {
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 12);
+    ctx.fillStyle = 'rgba(4, 8, 28, 0.82)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 150, 255, 0.35)'; ctx.lineWidth = 1; ctx.stroke();
+    const head = Math.min(32, Math.max(20, r.h * 0.15));
+    m8text(ctx, 'HIGH SCORES', r.x + r.w / 2, r.y + head / 2 + 1, Math.min(17, head * 0.62), '#ffe14d', '800');
+    const list = HighScores.load();
+    const rowH = (r.h - head - 6) / 10;
+    const fs = Math.max(9, Math.min(16, rowH * 0.72));
+    ctx.font = '700 ' + fs + 'px monospace';
+    ctx.textBaseline = 'middle';
+    for (let i = 0; i < 10; i++) {
+        const e = list[i];
+        const y = r.y + head + rowH * (i + 0.5);
+        ctx.fillStyle = i === G.menuHighlightRank ? arcadeColor(now) : (i === 0 ? '#3dff8a' : '#e8eeff');
+        ctx.textAlign = 'left';
+        ctx.fillText(String(i + 1).padStart(2, ' '), r.x + 12, y);
+        ctx.fillText(e ? String(e.initials) : '---', r.x + 12 + fs * 2.6, y);
+        ctx.textAlign = 'right';
+        ctx.fillText(e ? money(e.score) : '$0.00', r.x + r.w - 12, y);
+    }
+    ctx.restore();
+}
+
+function renderBaseButtons8(fn) {
+    if (!Menu8.view) { Menu8.buttons = {}; fn(); return; }
+    const saved = Menu8.buttons;
+    Menu8.buttons = {};
+    try { fn(); } finally { Menu8.buttons = saved; }
+}
+
 let titleT0 = null;
 function drawStartScreen(ctx, cw, ch) {
     const now = performance.now();
     if (titleT0 === null) titleT0 = now;
     const t = (now - titleT0) / 1000;
-    const portrait = ch > cw;
+    const L = homeLayout8(cw, ch);
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawTitleBackdrop(ctx, cw, ch, t);
     drawTitleCab(ctx, cw, ch, t);
-    ctx.restore();
-
-    const logoPx = portrait ? 5 : 6;
-    const logoY = portrait ? ch * 0.10 : 16;
-    drawTitleLogo(ctx, cw / 2, logoY, t, logoPx);
-    ctx.font = '12px monospace'; ctx.fillStyle = '#9fb4d8'; ctx.textAlign = 'center';
-    ctx.fillText('Inspired by Space Taxi (1984)', cw / 2, logoY + logoPx * 7 + 16);
-
-    if (portrait) {
-        UI.startBtn = { x: cw / 2, y: ch * 0.50, w: 220, h: 54 };
-        UI.lvlBtn = { x: cw / 2, y: ch * 0.50 + 68, w: 220, h: 54 };
-        drawArcadeButton(ctx, UI.startBtn, 'START', '#3dff8a');
-        drawArcadeButton(ctx, UI.lvlBtn, 'LEVEL SELECT', '#4dd2ff');
-        drawPixelText(ctx, 'BEST ' + money(bestScoreNow()), cw / 2, ch * 0.50 - 46, 2.5, '#ffe14d', 'center');
-        drawHighScoreTable(ctx, cw / 2, ch * 0.50 + 104, 1.25, G.menuHighlightRank === undefined ? -1 : G.menuHighlightRank, now);
-        drawModeChoice(ctx, cw / 2, ch - 112, Math.min(240, cw * 0.62));
-        if (ControlMode.mode !== 'arrows') drawSensSlider(ctx, cw / 2, ch - 62, Math.min(260, cw * 0.66));
-        else UI.sensSlider = null;
-    } else {
-        const leftCx = cw * 0.27, rightCx = cw * 0.75;
-        drawHighScoreTable(ctx, leftCx, Math.max(118, ch * 0.30), 1.5, G.menuHighlightRank === undefined ? -1 : G.menuHighlightRank, now);
-        UI.startBtn = { x: rightCx, y: ch * 0.50, w: 210, h: 48 };
-        UI.lvlBtn = { x: rightCx, y: ch * 0.50 + 60, w: 210, h: 48 };
-        drawArcadeButton(ctx, UI.startBtn, 'START', '#3dff8a');
-        drawArcadeButton(ctx, UI.lvlBtn, 'LEVEL SELECT', '#4dd2ff');
-        drawPixelText(ctx, 'BEST ' + money(bestScoreNow()), rightCx, ch * 0.50 - 44, 2.5, '#ffe14d', 'center');
-        drawModeChoice(ctx, rightCx, ch - 84, 200);
-        if (ControlMode.mode !== 'arrows') drawSensSlider(ctx, rightCx, ch - 40, Math.min(230, cw * 0.28));
-        else UI.sensSlider = null;
-    }
-    ctx.font = '11px monospace'; ctx.fillStyle = '#aab'; ctx.textAlign = 'center';
-
+    drawTitleLogo(ctx, cw / 2, L.logoY, t, L.logoPx);
+    m8text(ctx, 'Inspired by Space Taxi (1984)', cw / 2, L.creditY, cw < 360 ? 11 : 12, '#9fb4d8', '500');
+    if (!Menu8.view) { UI.modeCtl = null; UI.sensSlider = null; }
+    drawHomeScores8(ctx, L.scores, now);
+    const labels = { start: ['START', '#3dff8a'], levels: ['LEVEL SELECT', '#4dd2ff'], howto: ['HOW TO PLAY', '#ffe14d'], options: ['OPTIONS', '#c9a7ff'] };
+    renderBaseButtons8(() => {
+        for (const id of Object.keys(labels)) {
+            const b = L.buttons[id];
+            m8btn(ctx, id, b.x, b.y, b.w, b.h, labels[id][0], labels[id][1]);
+        }
+    });
+    UI.startBtn = { ...L.buttons.start };
+    UI.lvlBtn = { ...L.buttons.levels };
     drawSpeakerIcon(ctx, cw - 22, 18, 18, Voice.muted);
     UI.speakerBtn = { x: cw - 22, y: 18, r: 16 };
+    ctx.restore();
+}
+
+function pauseLayout8(cw, ch) {
+    const h = Math.min(50, (ch - 120) / 4);
+    const gap = Math.min(12, h * 0.25);
+    const w = Math.min(220, cw - 48);
+    const y0 = ch / 2 - (3 * h + 2 * gap) / 2 + 18;
+    const buttons = {};
+    ['resume', 'options', 'menu'].forEach((id, i) => buttons[id] = { x: cw / 2, y: y0 + h / 2 + i * (h + gap), w, h });
+    return { buttons, titleY: y0 - 30 };
+}
+function drawPause8(ctx, cw, ch) {
+    const L = pauseLayout8(cw, ch);
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(0, 0, cw, ch);
+    m8text(ctx, 'PAUSED', cw / 2, L.titleY, 30, '#ffffff', '800');
+    renderBaseButtons8(() => {
+        const names = { resume: 'RESUME', options: 'OPTIONS', menu: 'MENU' };
+        for (const id of Object.keys(names)) {
+            const b = L.buttons[id];
+            m8btn(ctx, id, b.x, b.y, b.w, b.h, names[id], id === 'resume' ? '#3dff8a' : '#4dd2ff');
+        }
+    });
+    ctx.restore();
+}
+
+function helpCab(ctx, x, y, k, gearDown) {
+    const saved = taxi, savedThrust = input.thrust;
+    taxi = { x: 0, y: 0, face: 1, gearDown: !!gearDown, gearAnim: gearDown ? 1 : 0, angle: 0, vx: 0 };
+    input.thrust = false;
+    ctx.save();
+    try {
+        ctx.translate(x, y); ctx.scale(k / 1.25, k / 1.25);
+        drawTaxi(ctx);
+    } finally {
+        ctx.restore(); taxi = saved; input.thrust = savedThrust;
+    }
+}
+function helpPad(ctx, x, y, n) { drawThemedPad(ctx, { x, y, w: 110 }, 'tutorial', 'PAD ' + n, null); }
+function helpFuel(ctx, x, y) {
+    const p = { x, y, w: 110 };
+    drawMethaneStation(ctx, p, 0);
+    drawThemedPad(ctx, p, 'tutorial', 'FUEL');
+}
+function helpPerson(ctx, x, y) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(1.4, 1.4);
+    drawFarePerson(ctx, 0, 0, { walking: false, phase: 0, paused: false, facing: 1, boarding: 0 });
+    ctx.restore();
+}
+function helpArrow(ctx, x1, y1, x2, y2, color) {
+    const a = Math.atan2(y2 - y1, x2 - x1);
+    ctx.save();
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2 - Math.cos(a) * 5, y2 - Math.sin(a) * 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - 10 * Math.cos(a - 0.5), y2 - 10 * Math.sin(a - 0.5));
+    ctx.lineTo(x2 - 10 * Math.cos(a + 0.5), y2 - 10 * Math.sin(a + 0.5));
+    ctx.closePath(); ctx.fill(); ctx.restore();
+}
+
+const HOWTO = [
+    { title: 'Steer and fly', text: 'Tilt your phone, use the arrows or use the thumb pad to steer. Change this in OPTIONS.\nHold THRUST to go up.' },
+    { title: 'Land gently', text: 'Drop the GEAR to land, and land gently.\nWith the gear up, the cab bounces. If you land too fast, you crash.' },
+    { title: 'Pick up passengers', text: 'Passengers shout a pad number. Pick them up, fly them to that pad, and land.\nThe meter counts down, so be quick.' },
+    { title: 'Get more fuel', text: 'Land on the FUEL pad to refuel.\nRefuelling costs money.' },
+    { title: 'Find the exit', text: 'After the last fare, the exit opens in the top line.\nFly up through the gap.' },
+    { title: 'Lives and scores', text: 'You have 3 cabs per game.\nThe top 10 high scores are saved.' },
+    { title: 'Playing on iPhone', text: 'On an iPhone, tap Allow when asked about motion access.\nOtherwise, tilt will not work.' }
+];
+
+function m8panel(ctx, x, y, w, h, cw, ch) {
+    ctx.fillStyle = 'rgba(2, 3, 15, 0.78)'; ctx.fillRect(0, 0, cw, ch);
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 16);
+    ctx.fillStyle = '#0b1029'; ctx.fill();
+    ctx.strokeStyle = '#5365c8'; ctx.lineWidth = 2; ctx.stroke();
+}
+
+function drawOptions8(ctx, cw, ch) {
+    const w = Math.min(cw - 24, 520);
+    const compact = ch < 500;
+    const h = Math.min(ch - 16, compact ? 380 : 500);
+    const x = (cw - w) / 2, y = (ch - h) / 2;
+    m8panel(ctx, x, y, w, h, cw, ch);
+    const inner = w - 36;
+    Menu8.buttons = {};
+    m8text(ctx, 'OPTIONS', cw / 2, y + (compact ? 23 : 36), compact ? 22 : 28, '#ffffff', '800');
+    const top = y + (compact ? 42 : 68);
+    const bottom = y + h - 14;
+    const unit = (bottom - top) / 5;
+    const bh = Math.min(48, unit - 10);
+    const modeY = top + unit * 0.55 + 8;
+    const mh = Math.max(30, bh - 10);
+    m8text(ctx, 'CONTROLS', cw / 2, modeY - mh / 2 - 10, 12, '#cfe8ff');
+    const gap = 8, bw = (inner - 2 * gap) / 3;
+    UI.modeCtl = ['tilt', 'arrows', 'thumb'].map((mode, i) => ({ mode, x: x + 18 + bw / 2 + i * (bw + gap), y: modeY, w: bw, h: mh }));
+    for (const b of UI.modeCtl) {
+        const on = ControlMode.mode === b.mode;
+        ctx.beginPath(); ctx.roundRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, 8);
+        ctx.fillStyle = on ? 'rgba(50, 150, 210, 0.65)' : 'rgba(255,255,255,0.06)'; ctx.fill();
+        ctx.strokeStyle = on ? '#7de3ff' : '#59617f'; ctx.lineWidth = on ? 2.5 : 1.5; ctx.stroke();
+        m8text(ctx, b.mode === 'tilt' ? 'TILT' : b.mode === 'arrows' ? 'ARROWS' : 'THUMB PAD', b.x, b.y, bw < 95 ? 11 : 14, '#ffffff', '800');
+    }
+    ctx.save();
+    ctx.textBaseline = 'alphabetic';
+    drawSensSlider(ctx, cw / 2, top + unit * 2.05, inner - 28);
+    ctx.restore();
+    m8btn(ctx, 'sound', cw / 2, top + unit * 3.35, inner, bh, Voice.muted ? 'SOUND: OFF' : 'SOUND: ON', Voice.muted ? '#ff6b6b' : '#3dff8a');
+    m8btn(ctx, 'back', cw / 2, top + unit * 4.45, Math.min(inner, 220), bh, 'BACK', '#4dd2ff');
+}
+
+function drawHowTo8(ctx, cw, ch) {
+    const landscape = cw > ch;
+    const w = Math.min(cw - 20, landscape ? 780 : 520);
+    const h = Math.min(ch - 20, landscape ? 470 : 680);
+    const x = (cw - w) / 2, y = (ch - h) / 2;
+    m8panel(ctx, x, y, w, h, cw, ch);
+    Menu8.buttons = {};
+    const n = HOWTO.length, i = Menu8.card, card = HOWTO[i];
+    ctx.textAlign = 'left';
+    ctx.font = '800 ' + (cw < 360 ? 18 : 22) + 'px system-ui, sans-serif';
+    ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'middle';
+    ctx.fillText(card.title, x + 18, y + 30);
+    m8btn(ctx, 'close', x + w - 43, y + 30, 66, 36, 'CLOSE', '#c9a7ff');
+
+    const navH = 44, navY = y + h - 14 - navH / 2;
+    let art, textBox;
+    if (landscape) {
+        const top = y + 58, bottom = navY - navH / 2 - 12;
+        art = { x: x + 16, y: top, w: (w - 44) * 0.55, h: bottom - top };
+        textBox = { x: art.x + art.w + 14, y: top, w: w - 46 - art.w, h: bottom - top };
+    } else {
+        const top = y + 66;
+        const artH = Math.min(w * 0.78, h * 0.48);
+        art = { x: x + 16, y: top, w: w - 32, h: artH };
+        textBox = { x: x + 22, y: top + artH + 16, w: w - 44, h: navY - navH / 2 - 28 - (top + artH + 16) };
+    }
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(art.x, art.y, art.w, art.h, 12); ctx.clip();
+    ctx.fillStyle = '#030611'; ctx.fillRect(art.x, art.y, art.w, art.h);
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    for (let s = 0; s < 24; s++) ctx.fillRect(art.x + ((s * 73 + 17) % 397) / 397 * art.w, art.y + ((s * 41 + 11) % 191) / 191 * art.h, 1.5, 1.5);
+    const k = Math.min(art.w / 400, art.h / 200);
+    ctx.translate(art.x + (art.w - 400 * k) / 2, art.y + (art.h - 200 * k) / 2);
+    ctx.scale(k, k);
+    drawHowToArt(ctx, i, performance.now() / 1000);
+    ctx.restore();
+
+    let fs = landscape ? 18 : 20, lines = [];
+    for (; fs >= 11; fs--) {
+        ctx.font = '500 ' + fs + 'px system-ui, sans-serif';
+        lines = m8wrap(ctx, card.text, textBox.w - 4);
+        if (lines.length * fs * 1.4 + fs <= textBox.h) break;
+    }
+    const lh = fs * 1.4;
+    const startY = textBox.y + textBox.h / 2 - (lines.length - 1) * lh / 2;
+    lines.forEach((line, j) => m8text(ctx, line, textBox.x + textBox.w / 2, startY + j * lh, fs, '#eef2ff', '500'));
+
+    const bw = Math.min(130, (w - 120) / 2);
+    m8btn(ctx, 'prev', x + 16 + bw / 2, navY, bw, navH, 'BACK', '#4dd2ff', i === 0);
+    m8btn(ctx, 'next', x + w - 16 - bw / 2, navY, bw, navH, i === n - 1 ? 'DONE' : 'NEXT', '#3dff8a');
+    m8text(ctx, (i + 1) + ' / ' + n, cw / 2, navY, 14, '#9fb4d8');
+}
+
+function drawMenus8(ctx, cw, ch) {
+    if (Menu8.view && G.state !== 'menu' && G.state !== 'paused') m8set(null);
+    if (!Menu8.view) return;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (Menu8.view === 'options') drawOptions8(ctx, cw, ch);
+    else drawHowTo8(ctx, cw, ch);
+    ctx.restore();
+}
+
+function m8moveCard(delta) { Menu8.card = Math.max(0, Math.min(HOWTO.length - 1, Menu8.card + delta)); }
+
+function menuPointerDown8(e, px, py, cw, ch) {
+    const pick = list => Object.keys(list).find(k => { const b = list[k]; return !b.disabled && inBox(px, py, b.x, b.y, b.w, b.h); });
+    if (Menu8.view) {
+        if (Menu8.view === 'options') {
+            const mm = ControlMode.hit(px, py);
+            if (mm) {
+                if (mm === 'tilt') MotionPerm.requestForAction();
+                ControlMode.set(mm);
+                return true;
+            }
+            if (TiltSens.hit(px, py)) { TiltSens.drag = e.pointerId; TiltSens.setFromX(px); return true; }
+        }
+        const id = pick(Menu8.buttons);
+        Menu8.swipe = null;
+        if (id === 'back' || id === 'close') m8set(null);
+        else if (id === 'sound') Voice.toggleMute();
+        else if (id === 'prev') m8moveCard(-1);
+        else if (id === 'next') { if (Menu8.card === HOWTO.length - 1) m8set(null); else m8moveCard(1); }
+        else if (Menu8.view === 'howto') Menu8.swipe = { id: e.pointerId, x: px, y: py };
+        return true;
+    }
+    const speaker = () => UI.speakerBtn && Math.hypot(px - UI.speakerBtn.x, py - UI.speakerBtn.y) < UI.speakerBtn.r + 6;
+    if (G.state === 'menu') {
+        if (speaker()) { Voice.toggleMute(); return true; }
+        const id = pick(homeLayout8(cw, ch).buttons);
+        if (id === 'start') { MotionPerm.requestForAction(); startNewGame(); }
+        else if (id === 'levels') G.state = 'levelselect';
+        else if (id === 'howto') m8set('howto');
+        else if (id === 'options') m8set('options');
+        return true;
+    }
+    if (G.state === 'paused') {
+        const id = pick(pauseLayout8(cw, ch).buttons);
+        if (id === 'resume') resumeGame();
+        else if (id === 'options') m8set('options');
+        else if (id === 'menu') goMenu();
+        else if (speaker()) Voice.toggleMute();
+        else if (Math.hypot(px - UI.pauseBtn.x, py - UI.pauseBtn.y) < UI.pauseBtn.r) resumeGame();
+        return true;
+    }
+    return false;
+}
+
+window.addEventListener('pointerup', e => {
+    const s = Menu8.swipe;
+    if (!s || s.id !== e.pointerId) return;
+    Menu8.swipe = null;
+    const rect = canvas.getBoundingClientRect();
+    const dx = e.clientX - rect.left - s.x, dy = e.clientY - rect.top - s.y;
+    if (Menu8.view === 'howto' && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) m8moveCard(dx < 0 ? 1 : -1);
+});
+window.addEventListener('pointercancel', () => { Menu8.swipe = null; });
+
+const TiltHint = {
+    startedAt: 0, seen: false, visible: false,
+    text: 'Tilt not detected: allow motion access, or switch to ARROWS in OPTIONS.',
+    reset() { this.startedAt = Date.now(); this.seen = Tilt.available && Date.now() - Tilt.lastEventTime < 2000; this.visible = false; }
+};
+function drawTiltHint8(ctx, cw, ch) {
+    const active = ['playing', 'calibrating'].includes(G.state);
+    const show = active && ControlMode.mode === 'tilt' && !TiltHint.seen && TiltHint.startedAt > 0 && Date.now() - TiltHint.startedAt >= 2000;
+    TiltHint.visible = show;
+    if (!show) return;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const fs = cw < 600 ? 12 : 13;
+    ctx.font = '600 ' + fs + 'px system-ui, sans-serif';
+    const maxW = Math.min(cw - 24, 560);
+    const lines = m8wrap(ctx, TiltHint.text, maxW - 20);
+    const w = Math.min(maxW, Math.max(...lines.map(l => ctx.measureText(l).width)) + 20);
+    const h = lines.length * (fs + 4) + 12;
+    const y = ch > cw ? Math.max(TUNING.headerHeight + 70, offsetY - h - 24) : TUNING.headerHeight + 38;
+    const x = cw > ch ? Math.max(12, (cw - w) / 2 - 30) : (cw - w) / 2;
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, 8);
+    ctx.fillStyle = 'rgba(20, 12, 0, 0.88)'; ctx.fill();
+    ctx.strokeStyle = '#ffcc55'; ctx.lineWidth = 1; ctx.stroke();
+    lines.forEach((l, i) => m8text(ctx, l, x + w / 2, y + 6 + (fs + 4) * (i + 0.5), fs, '#ffe8a3', '600'));
+    ctx.restore();
 }
 
 function drawArcadeButton(ctx, b, text, color) {
@@ -5029,7 +5607,7 @@ window.SpaceTaxi = {
     loadLevel: (i) => { G.levelIndex = i; G.state = 'playing'; initLevel(i); },
     beginCalibration, toggleGear: () => toggleGear(), Voice, HighScores, Initials, TUNING, fareValueNow, estimateIdealSeconds, endRun, UI,
     setPassenger: (p) => { passenger = p; }, 
-    version: G.version, LEGS_DOWN, TAXI_HW, openWormhole: () => openWormhole(), money
+    version: G.version, Menu8, homeLayout8, pauseLayout8, TiltHint, MotionPerm, TiltSens, ControlMode, LEGS_DOWN, TAXI_HW, openWormhole: () => openWormhole(), money
 };
 requestAnimationFrame(loop);
 </script>
