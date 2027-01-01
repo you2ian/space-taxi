@@ -40,6 +40,28 @@ const TUNING = {
     safeLandVx: 50,          // max sideways speed for a safe landing
     calibSeconds: 3,         // "Hold the phone level" countdown
     statsLongPressMs: 800,   // long-press on the level label shows playtest stats
+
+    // ---- rev 3 ----
+    headerHeight: 22,        // compact header bar height (CSS px)
+    fareWalkSpeed: 85,       // px/s the fare walks to the taxi after it lands (brisk, not boring)
+    fareBoardDistance: 14,   // px from the taxi centre at which the walking fare boards
+    fare: {
+        cruiseSpeed: 150,    // efficient horizontal speed used to estimate the ideal flight (px/s)
+        climbSpeed: 90,      // efficient vertical speed for the estimate (px/s)
+        takeoffSeconds: 1.0, // allowance for lifting off
+        landSeconds: 2.5,    // allowance for the landing
+        obstacleFactor: 0.35,// extra travel time when the straight path crosses a wall/platform
+        handicap: 1.6,       // human handicap multiplier on the ideal time
+        flatSeconds: 4,      // flat extra seconds for a human
+        dollarsPerSecond: 9, // fare start = allotted seconds x this rate
+        minStart: 60         // lowest starting fare
+    },
+    voice: {
+        pitch: 0.3,          // robotic: low pitch
+        rate: 1.15,          // robotic: slightly fast
+        heyTaxi: 'Hey taxi!'
+    },
+    startFareFromLevel: 2,   // from this level on, a fare is already aboard at the start
     levels: [
         // lvl  gravity thrust tilt burn tank fuelPrice fareStart fareDecay fareFloor clock padW fuelPadW wormOpen obstacleSpeed
         { level: 1,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 150, fareDecay: 3.0, fareFloor: 0.15, clock: 60,  padW: 110, fuelPadW: 90, wormOpen: 3.00, obstacleSpeed: 1.0 },
@@ -71,7 +93,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.3.0",
+    version: "0.4.0",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -135,7 +157,7 @@ function resize() {
     UI.thrustBtn.r = Math.max(48, ch * 0.11);
     UI.thrustBtn.x = cw - UI.thrustBtn.r - 24;
     UI.thrustBtn.y = ch - UI.thrustBtn.r - 20;
-    UI.pauseBtn.r = 30; UI.pauseBtn.x = cw - 40; UI.pauseBtn.y = 40;
+    UI.pauseBtn.r = 22; UI.pauseBtn.x = cw - 34; UI.pauseBtn.y = TUNING.headerHeight + 32;
     UI.gearBtn.r = UI.thrustBtn.r;
     UI.gearBtn.x = UI.gearBtn.r + 24;
     UI.gearBtn.y = ch - UI.gearBtn.r - 20;
@@ -181,9 +203,14 @@ canvas.addEventListener('pointerdown', e => {
     tryFullscreen();
     const cw = window.innerWidth, ch = window.innerHeight;
     if (G.showStats) { G.showStats = false; return; }
-    if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state) && px < 90 && py < 60) {
+    if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state) && py < TUNING.headerHeight + 14 && px > 118 && px < 118 + 330) {
         clearTimeout(G.statsPressTimer);
         G.statsPressTimer = setTimeout(() => { G.showStats = true; }, TUNING.statsLongPressMs);
+    }
+    if (G.state === 'initials') { if (Initials.tap(px, py, cw, ch) === 'done') G.state = G.runEndState || 'gameover'; return; }
+    if (UI.speakerBtn && (G.state === 'menu' || ['playing', 'paused', 'crashed'].includes(G.state))) {
+        const ds = Math.hypot(px - UI.speakerBtn.x, py - UI.speakerBtn.y);
+        if (ds < UI.speakerBtn.r + 6) { Voice.toggleMute(); return; }
     }
     if (G.state === 'calibrating') return;
     if (G.state === 'paused') {
@@ -196,8 +223,8 @@ canvas.addEventListener('pointerdown', e => {
     }
     
     if (G.state === 'menu') {
-        if (px > (window.innerWidth - 200)/2 && px < (window.innerWidth + 200)/2 && py > window.innerHeight/2 && py < window.innerHeight/2 + 60) startNewGame();
-        else if (px > (window.innerWidth - 200)/2 && px < (window.innerWidth + 200)/2 && py > window.innerHeight/2 + 80 && py < window.innerHeight/2 + 140) G.state = 'levelselect';
+        if (UI.startBtn && inBox(px, py, UI.startBtn.x, UI.startBtn.y, UI.startBtn.w, UI.startBtn.h)) startNewGame();
+        else if (UI.lvlBtn && inBox(px, py, UI.lvlBtn.x, UI.lvlBtn.y, UI.lvlBtn.w, UI.lvlBtn.h)) G.state = 'levelselect';
     } else if (G.state === 'levelselect') {
         const wp = screenToWorld(px, py);
         const cols = 6, rows = 2, btnW = 130, btnH = 70, pad = 20;
@@ -277,10 +304,13 @@ function tickCalibration(dt) {
         Tilt.calibrate();          // neutral tilt is taken from the next sensor reading, at the end of the countdown
         Tilt.current = 0;
         G.state = 'playing';
+        if (G.pendingSay) { Voice.say(G.pendingSay); G.pendingSay = null; }
     }
 }
 
 function startNewGame() {
+    Voice.prime();
+    G.menuHighlightRank = -1;
     G.score = 0; G.lives = 3; G.levelStartScore = 0; G.sameLevelRetry = false; initLevel(0); beginCalibration();
 }
 
@@ -413,6 +443,473 @@ function taxiBox(t) {
 }
 function overlap(a, s) { return a.l < s.x + s.w && a.r > s.x && a.t < s.y + s.h && a.b > s.y; }
 
+/* ===== REV 3: pixel font, robotic voice, speaker icon (P40 draft, reviewed) ===== */
+const PIXEL_FONT = {
+  ' ': [".....", ".....", ".....", ".....", ".....", ".....", "....."],
+  '0': [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
+  '1': ["..#..", "..##.", "...#.", "..#..", "..#..", "..#..", "#####"],
+  '2': [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
+  '3': ["#####", "...#.", "..#..", "...#.", "....#", "#...#", ".###."],
+  '4': ["#...#", "#...#", "#...#", "#####", "....#", "....#", "....#"],
+  '5': ["#####", "#....", "#....", "####.", "....#", "....#", "#####"],
+  '6': ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
+  '7': ["#####", "....#", "....#", "...#.", "..#..", ".#...", "#...."],
+  '8': [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
+  '9': [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
+  'A': ["..#..", ".#.#.", "#...#", "#####", "#...#", "#...#", "#...#"],
+  'B': ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
+  'C': [".####", "#....", "#....", "#....", "#....", "#....", ".####"],
+  'D': ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
+  'E': ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+  'F': ["#####", "#....", "#....", "####.", "#....", "#....", "#...."],
+  'G': [".####", "#....", "#....", "#..##", "#...#", "#...#", ".###."],
+  'H': ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+  'I': ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"],
+  'J': [".####", "....#", "....#", "....#", "#...#", "#...#", ".###."],
+  'K': ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"],
+  'L': ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
+  'M': ["#...#", "##.##", "#.#.#", "#...#", "#...#", "#...#", "#...#"],
+  'N': ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
+  'O': [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  'P': ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
+  'Q': [".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.."],
+  'R': ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
+  'S': [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
+  'T': ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
+  'U': ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+  'V': ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
+  'W': ["#...#", "#...#", "#...#", "#.#.#", "##.##", "#...#", "#...#"],
+  'X': ["#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"],
+  'Y': ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
+  'Z': ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"],
+  '$': ["..#..", ".####", "#.#..", ".###.", "..#.#", "####.", "..#.."],
+  '.': [".....", ".....", ".....", ".....", ".....", ".....", "..#.."],
+  ':': [".....", ".....", "..#..", ".....", "..#..", ".....", "....."],
+  '-': [".....", ".....", ".....", "#####", ".....", ".....", "....."],
+  '!': ["..#..", "..#..", "..#..", "..#..", "..#..", ".....", "..#.."],
+  '/': ["....#", "...#.", "..#..", ".#...", "#....", ".....", "....."],
+  ' ': [".....", ".....", ".....", ".....", ".....", ".....", "....."]
+};
+
+function pixelTextWidth(text, px) {
+  let width = 0;
+  const upper = text.toUpperCase();
+  for (let i = 0; i < upper.length; i++) {
+    const char = upper[i];
+    if (PIXEL_FONT[char]) {
+      width += 5 * px;
+    } else {
+      width += 5 * px; // Treat unknown as space
+    }
+    width += 1 * px; // Gap
+  }
+  return width;
+}
+
+function drawPixelText(ctx, text, x, y, px, color, align) {
+  const upper = text.toUpperCase();
+  const chars = [];
+  for (let i = 0; i < upper.length; i++) {
+    const c = upper[i];
+    chars.push(PIXEL_FONT[c] ? c : ' ');
+  }
+
+  let totalWidth = 0;
+  for (let i = 0; i < chars.length; i++) {
+    totalWidth += 5 * px + (i < chars.length - 1 ? 1 * px : 0);
+  }
+
+  let startX = x;
+  if (align === 'center') startX = x - totalWidth / 2;
+  if (align === 'right') startX = x - totalWidth;
+
+  ctx.fillStyle = color;
+  let currentX = startX;
+
+  for (let i = 0; i < chars.length; i++) {
+    const glyph = PIXEL_FONT[chars[i]];
+    for (let row = 0; row < 7; row++) {
+      for (let col = 0; col < 5; col++) {
+        if (glyph[row][col] === '#') {
+          ctx.fillRect(currentX + col * px, y + row * px, px, px);
+        }
+      }
+    }
+    currentX += 6 * px;
+  }
+  return totalWidth;
+}
+
+const Voice = {
+  muted: localStorage.getItem('spacetaxi_muted') === 'true',
+  primed: false,
+  log: [],
+  voice: null,
+  prime() {
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth) return;
+      const utterance = new SpeechSynthesisUtterance(' '); utterance.volume = 0;
+      synth.speak(utterance);
+      this.primed = true;
+      const setVoice = () => {
+        const voices = synth.getVoices();
+        this.voice = voices.find(v => /^en[-_]US/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null;
+      };
+      setVoice();
+      if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = setVoice;
+    } catch (e) {}
+  },
+  say(text) {
+    this.log.push({ text, muted: this.muted });
+    try {
+      const synth = window.speechSynthesis;
+      if (!synth || this.muted) return;
+      synth.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      if (this.voice) utterance.voice = this.voice;
+      utterance.pitch = TUNING.voice.pitch;
+      utterance.rate = TUNING.voice.rate;
+      synth.speak(utterance);
+    } catch (e) {}
+  },
+  toggleMute() {
+    this.muted = !this.muted;
+    localStorage.setItem('spacetaxi_muted', this.muted);
+    try {
+      window.speechSynthesis.cancel();
+    } catch (e) {}
+  }
+};
+
+function drawSpeakerIcon(ctx, cx, cy, size, muted) {
+  const u = size / 8;
+  ctx.save();
+  ctx.fillStyle = muted ? '#ff5a5a' : '#ffffff';
+  ctx.fillRect(cx - 4 * u, cy - 1.5 * u, 2 * u, 3 * u);                 // speaker box
+  ctx.beginPath();                                                     // cone
+  ctx.moveTo(cx - 2 * u, cy - 1.5 * u); ctx.lineTo(cx + 0.5 * u, cy - 4 * u);
+  ctx.lineTo(cx + 0.5 * u, cy + 4 * u); ctx.lineTo(cx - 2 * u, cy + 1.5 * u);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = Math.max(1, u * 0.9);
+  if (!muted) {
+    ctx.beginPath(); ctx.arc(cx + 0.5 * u, cy, 2.2 * u, -0.9, 0.9); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx + 0.5 * u, cy, 3.8 * u, -0.9, 0.9); ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#ff2020'; ctx.lineWidth = Math.max(2, u * 1.2);
+    ctx.beginPath(); ctx.moveTo(cx - 4.5 * u, cy - 4.5 * u); ctx.lineTo(cx + 4.5 * u, cy + 4.5 * u); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ===== REV 3: high scores and initials (P40 draft, reviewed) ===== */
+const HighScores = {
+  key: 'spacetaxi_highscores',
+  load() {
+    try {
+      const data = localStorage.getItem(this.key);
+      if (!data) return [];
+      const parsed = JSON.parse(data);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.sort((a, b) => b.score - a.score).slice(0, 10);
+    } catch (e) {
+      return [];
+    }
+  },
+  save(list) {
+    try {
+      localStorage.setItem(this.key, JSON.stringify(list.slice(0, 10)));
+    } catch (e) {}
+  },
+  qualifies(score) {
+    if (score <= 0) return false;
+    const list = this.load();
+    return list.length < 10 || score > list[list.length - 1].score;
+  },
+  add(initials, score) {
+    const list = this.load();
+    list.push({ initials: initials.toUpperCase().substring(0, 3), score: Math.floor(score) });
+    list.sort((a, b) => b.score - a.score);
+    const top10 = list.slice(0, 10);
+    this.save(top10);
+    const entry = { initials: initials.toUpperCase().substring(0, 3), score };
+    // re-find the inserted object
+    const idx = top10.indexOf(top10.filter(e => e.initials === entry.initials && e.score === entry.score).pop());
+    return idx;
+  },
+  best() {
+    const list = this.load();
+    return list.length > 0 ? list[0].score : 0;
+  }
+};
+
+const Initials = {
+  active: false, letters: [0, 0, 0], pos: 0, score: 0, rank: -1,
+  start(score) { this.score = Math.floor(score); this.letters = [0, 0, 0]; this.pos = 0; this.active = true; this.rank = -1; },
+  text() { return this.letters.map(n => String.fromCharCode(65 + n)).join(''); },
+  layout(cw, ch) {
+    const t = [];
+    const spacing = Math.min(110, cw * 0.16);
+    const cy = ch * 0.50;
+    const aw = 64, ah = 46;
+    for (let i = 0; i < 3; i++) {
+      const x = cw / 2 + (i - 1) * spacing;
+      t.push({ type: 'up', slot: i, x: x - aw / 2, y: cy - 62 - ah / 2, w: aw, h: ah });
+      t.push({ type: 'letter', slot: i, x: x - aw / 2, y: cy - 30, w: aw, h: 60 });
+      t.push({ type: 'down', slot: i, x: x - aw / 2, y: cy + 40, w: aw, h: ah });
+    }
+    t.push({ type: 'ok', x: cw / 2 - 60, y: Math.min(ch - 54, cy + 96), w: 120, h: 46 });
+    return t;
+  },
+  tap(px, py, cw, ch) {
+    if (!this.active) return null;
+    for (const t of this.layout(cw, ch)) {
+      if (px >= t.x && px <= t.x + t.w && py >= t.y && py <= t.y + t.h) {
+        if (t.type === 'up') { this.letters[t.slot] = (this.letters[t.slot] + 1) % 26; this.pos = t.slot; sfx('tap'); return null; }
+        if (t.type === 'down') { this.letters[t.slot] = (this.letters[t.slot] + 25) % 26; this.pos = t.slot; sfx('tap'); return null; }
+        if (t.type === 'letter') { this.letters[t.slot] = (this.letters[t.slot] + 1) % 26; this.pos = t.slot; sfx('tap'); return null; }
+        if (t.type === 'ok') {
+          this.rank = HighScores.add(this.text(), this.score);
+          G.newHighRank = this.rank;
+          G.menuHighlightRank = this.rank;
+          this.active = false;
+          sfx('fare');
+          return 'done';
+        }
+      }
+    }
+    return null;
+  },
+  draw(ctx, cw, ch, time) {
+    ctx.fillStyle = 'rgba(0,0,10,0.92)'; ctx.fillRect(0, 0, cw, ch);
+    drawPixelText(ctx, 'NEW HIGH SCORE', cw / 2, ch * 0.05, 4, arcadeColor(time), 'center');
+    drawPixelText(ctx, '$' + this.score, cw / 2, ch * 0.05 + 38, 3, '#3dff8a', 'center');
+    drawPixelText(ctx, 'ENTER YOUR INITIALS', cw / 2, ch * 0.05 + 66, 2, '#4dd2ff', 'center');
+    const cy = ch * 0.50;
+    for (const t of this.layout(cw, ch)) {
+      const x = t.x + t.w / 2;
+      if (t.type === 'up' || t.type === 'down') {
+        ctx.fillStyle = 'rgba(40,40,90,0.9)'; ctx.fillRect(t.x, t.y, t.w, t.h);
+        ctx.strokeStyle = '#4dd2ff'; ctx.lineWidth = 2; ctx.strokeRect(t.x, t.y, t.w, t.h);
+        const ay = t.y + t.h / 2;
+        ctx.fillStyle = '#ffffff'; ctx.beginPath();
+        if (t.type === 'up') { ctx.moveTo(x, ay - 12); ctx.lineTo(x - 14, ay + 9); ctx.lineTo(x + 14, ay + 9); }
+        else { ctx.moveTo(x, ay + 12); ctx.lineTo(x - 14, ay - 9); ctx.lineTo(x + 14, ay - 9); }
+        ctx.closePath(); ctx.fill();
+      } else if (t.type === 'letter') {
+        const sel = t.slot === this.pos;
+        ctx.strokeStyle = sel ? arcadeColor(time) : '#555'; ctx.lineWidth = sel ? 3 : 2;
+        ctx.strokeRect(t.x, t.y, t.w, t.h);
+        drawPixelText(ctx, String.fromCharCode(65 + this.letters[t.slot]), x, t.y + 9, 6, sel ? '#ffe14d' : '#ffffff', 'center');
+      } else if (t.type === 'ok') {
+        drawArcadeButton(ctx, { x: t.x + t.w / 2, y: t.y + t.h / 2, w: t.w, h: t.h }, 'OK', '#3dff8a');
+      }
+    }
+  }
+};
+
+function drawHighScoreTable(ctx, cx, top, px, highlightRank, time) {
+  drawPixelText(ctx, 'HIGH SCORES', cx, top, px + 1, '#ffe14d', 'center');
+  const list = HighScores.load();
+  const rowH = 7 * px + 6;
+  const colW = 6 * px;
+  for (let i = 0; i < 10; i++) {
+    const e = list[i];
+    const y = top + 7 * (px + 1) + 10 + i * rowH;
+    let color = i === 0 ? '#3dff8a' : '#ffffff';
+    if (i === highlightRank) color = arcadeColor(time);
+    const rank = String(i + 1).padStart(2, ' ');
+    const ini = e ? e.initials : '---';
+    const sc = e ? '$' + Math.floor(e.score) : '$0';
+    const left = cx - 11 * colW;
+    drawPixelText(ctx, rank, left, y, px, color, 'left');
+    drawPixelText(ctx, ini, left + 4 * colW, y, px, color, 'left');
+    drawPixelText(ctx, sc, cx + 11 * colW, y, px, color, 'right');
+  }
+}
+
+
+/* ======================= REV 3: fares, walking, voice cues, scores ======================= */
+
+// Straight segment vs rectangle (Liang-Barsky clipping). Written for rev 3.
+function segHitsRect(x1, y1, x2, y2, r) {
+    let t0 = 0, t1 = 1;
+    const dx = x2 - x1, dy = y2 - y1;
+    const p = [-dx, dx, -dy, dy];
+    const q = [x1 - r.x, r.x + r.w - x1, y1 - r.y, r.y + r.h - y1];
+    for (let i = 0; i < 4; i++) {
+        if (p[i] === 0) { if (q[i] < 0) return false; }
+        else {
+            const t = q[i] / p[i];
+            if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+            else { if (t < t0) return false; if (t < t1) t1 = t; }
+        }
+    }
+    return true;
+}
+
+// Near-perfect flight time from one spot to another (P40 draft, reviewed).
+function estimateIdealSeconds(fromX, fromY, toX, toY) {
+    const F = TUNING.fare;
+    const dx = Math.abs(toX - fromX), dy = Math.abs(toY - fromY);
+    let travel = dx / F.cruiseSpeed + dy / F.climbSpeed;
+    let detour = false;
+    if (currentLevel && currentLevel.solids) {
+        for (const r of currentLevel.solids) {
+            if (r.y >= 510 || (r.y + r.h) <= 30) continue;       // floor / ceiling slabs
+            if (segHitsRect(fromX, fromY, toX, toY, r)) { detour = true; break; }
+        }
+    }
+    if (detour) travel *= (1 + F.obstacleFactor);
+    return travel + F.takeoffSeconds + F.landSeconds;
+}
+
+// Starting value and decay for a fare whose near-perfect trip takes idealSeconds.
+function fareQuote(idealSeconds, levelIdx) {
+    const F = TUNING.fare;
+    const allotted = idealSeconds * F.handicap + F.flatSeconds;
+    const start = Math.max(F.minStart, Math.round(allotted * F.dollarsPerSecond));
+    const floor = Math.round(start * tune(levelIdx).fareFloor);
+    return { start, allotted, decayPerSec: (start - floor) / allotted, floor, ideal: idealSeconds };
+}
+
+function fareDestinationPoint(p) {
+    if (p.upPlease || p.targetPadId === null) {
+        const wm = currentLevel.worm;
+        if (wm && wm.visible) return { x: wm.x, y: wm.y };
+        const ex = currentLevel.exit; return { x: ex.x + ex.w / 2, y: ex.y + ex.h / 2 };
+    }
+    const pad = currentLevel.pads.find(q => q.id === p.targetPadId);
+    return pad ? { x: pad.x, y: pad.y - 20 } : { x: p.padX, y: p.padY - 20 };
+}
+
+// Give a fare its starting value from the trip it is asking for, and start its meter now.
+function priceFare(p, fromX, fromY) {
+    const d = fareDestinationPoint(p);
+    const q = fareQuote(estimateIdealSeconds(fromX, fromY, d.x, d.y), G.levelIndex);
+    p.fareStart = q.start; p.fare = q.start; p.floor = q.floor; p.decayPerSec = q.decayPerSec;
+    p.allotted = q.allotted; p.ideal = q.ideal;
+    p.meterStart = G.levelTime || 0;
+}
+
+function fareRequestText(p) { return p.upPlease ? 'Out please' : 'Pad ' + p.targetPadId + ' please'; }
+
+function spawnPassenger() {
+    const pads = currentLevel.pads;
+    if (pads.length < 2) { passenger = null; return; }
+    const isLast = currentLevel.faresDone === currentLevel.fares - 1;
+    let aIdx = Math.floor(Math.random() * pads.length);
+    if (taxi && taxi.landed && pads.length > 1) { let guard = 0; while (pads[aIdx].id === taxi.landedPad && guard++ < 20) aIdx = Math.floor(Math.random() * pads.length); }
+    let bIdx = Math.floor(Math.random() * pads.length);
+    while (aIdx === bIdx) bIdx = Math.floor(Math.random() * pads.length);
+    const padA = pads[aIdx], padB = pads[bIdx];
+    const side = Math.random() > 0.5 ? 1 : -1;
+    passenger = {
+        startPadId: padA.id,
+        targetPadId: isLast ? null : padB.id,
+        padX: padA.x + side * (padA.w / 2 - 10),
+        padY: padA.y,
+        appearedAt: G.levelTime || 0,
+        tip: 0,
+        state: 'waiting',
+        side: side,
+        upPlease: isLast
+    };
+    passenger.walkX = passenger.padX;
+    priceFare(passenger, passenger.padX, passenger.padY - 20);   // meter starts the moment the fare appears
+    if (G.state === 'playing' || G.state === 'calibrating' || G.announceSpawn) Voice.say(TUNING.voice.heyTaxi);
+}
+
+// Level 2+: a fare is already aboard at the start and asks for a pad.
+function boardStartingFare() {
+    const pads = currentLevel.pads;
+    const isLast = currentLevel.fares === 1;
+    const bIdx = Math.floor(Math.random() * pads.length);
+    const padB = pads[bIdx];
+    passenger = {
+        startPadId: null, targetPadId: isLast ? null : padB.id,
+        padX: taxi.x, padY: taxi.y, walkX: taxi.x,
+        appearedAt: 0, tip: 0, state: 'aboard', side: 1, upPlease: isLast, startAboard: true
+    };
+    priceFare(passenger, taxi.x, taxi.y);
+    if (passenger.upPlease) openWormhole();
+    G.pendingSay = fareRequestText(passenger);
+}
+
+function boardPassenger() {
+    const p = passenger;
+    p.state = 'aboard';
+    p.pickedAt = G.levelTime || 0;
+    sfx('pickup');
+    floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: p.upPlease ? 'OUT PLEASE!' : 'PAD ' + p.targetPadId + ' PLEASE', life: 1.5 });
+    Voice.say(fareRequestText(p));
+    if (p.upPlease) openWormhole();
+}
+
+function onTouchdownRev3(pad, fuel) {
+    if (fuel || !passenger) return;
+    const p = passenger;
+    if ((p.state === 'waiting' || p.state === 'walking') && p.startPadId === pad.id) {
+        if (p.state === 'waiting') { p.state = 'walking'; p.walkX = p.padX; }
+        // the fare walks to the taxi in update(); it boards when it reaches the door
+    } else if (p.state === 'aboard' && p.targetPadId === pad.id) {
+        deliverFare(false);
+    }
+}
+
+function deliverFare(viaWormhole) {
+    const total = fareValueNow();
+    G.score += total;
+    G.faresPaid = (G.faresPaid || 0) + total;
+    floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: '+$' + total, life: 1.8 });
+    passenger = null;
+    currentLevel.faresDone++;
+    if (viaWormhole) { completeLevel(); return; }
+    sfx('fare');
+    G.announceSpawn = true;
+    spawnPassenger();
+    G.announceSpawn = false;
+}
+
+// Walking fare: only moves while the taxi is parked on its pad. Meter keeps running.
+function updateWalkingFare(dt) {
+    const p = passenger;
+    if (!p || p.state !== 'walking') return;
+    const parked = taxi.landed && taxi.landedPad === p.startPadId && G.state === 'playing';
+    p.walkPaused = !parked;
+    if (!parked) return;
+    const door = taxi.x;
+    const dx = door - p.walkX;
+    const stepLen = TUNING.fareWalkSpeed * dt;
+    if (Math.abs(dx) <= Math.max(stepLen, TUNING.fareBoardDistance)) {
+        p.walkX = door;
+        boardPassenger();
+        return;
+    }
+    p.walkX += Math.sign(dx) * stepLen;
+    p.walkPhase = (p.walkPhase || 0) + dt * 12;
+}
+
+function fareValueNow() {
+    if (!passenger) return 0;
+    const p = passenger;
+    if (p.fareStart === undefined) return Math.round(p.fare || tune().fareStart);
+    if (p.state === 'lost') return 0;
+    const elapsed = Math.max(0, (G.levelTime || 0) - (p.meterStart || 0));
+    return Math.round(Math.max(p.floor, p.fareStart - p.decayPerSec * elapsed));
+}
+
+/* ---------- end of run: high score check ---------- */
+function endRun(nextState) {
+    G.runEndState = nextState;
+    G.newHighRank = -1;
+    const sc = Math.floor(G.score);
+    if (sc > G.bestScore) { G.bestScore = sc; try { localStorage.setItem('spacetaxi_bestScore', sc); } catch (e) {} }
+    if (HighScores.qualifies(sc)) { Initials.start(sc); G.state = 'initials'; }
+    else G.state = nextState;
+}
+function bestScoreNow() { return Math.max(G.bestScore || 0, HighScores.best()); }
+
 function initLevel(idx) {
     currentLevel = JSON.parse(JSON.stringify(LEVELS[idx]));
     G.levelIndex = idx; 
@@ -452,35 +949,9 @@ function initLevel(idx) {
         if (obs.type === 'rotor') { obs.angle = obs.angle || 0; obs.speed *= k; }
         if (obs.type === 'asteroid') { obs.vx *= k; obs.vy *= k; }
     });
-    spawnPassenger();
-}
-
-function spawnPassenger() {
-    const pads = currentLevel.pads;
-    if (pads.length < 2) { passenger = null; return; }
-    
-    const isLast = currentLevel.faresDone === currentLevel.fares - 1;
-    let aIdx = Math.floor(Math.random() * pads.length);
-    if (taxi && taxi.landed && pads.length > 1) { let guard = 0; while (pads[aIdx].id === taxi.landedPad && guard++ < 20) aIdx = Math.floor(Math.random() * pads.length); }
-    let bIdx = Math.floor(Math.random() * pads.length);
-    while (aIdx === bIdx) bIdx = Math.floor(Math.random() * pads.length);
-    
-    const padA = pads[aIdx], padB = pads[bIdx];
-    const side = Math.random() > 0.5 ? 1 : -1;
-    
-    passenger = { 
-        startPadId: padA.id, 
-        targetPadId: isLast ? null : padB.id, 
-        padX: padA.x + side * (padA.w / 2 - 10), 
-        padY: padA.y, 
-        appearedAt: G.gameTime || 0, 
-        fare: tune().fareStart, 
-        pickedAt: null,
-        tip: 0, 
-        state: 'waiting',
-        side: side,
-        upPlease: isLast
-    };
+    G.pendingSay = null;
+    if (idx + 1 >= TUNING.startFareFromLevel) boardStartingFare();
+    else { spawnPassenger(); G.pendingSay = TUNING.voice.heyTaxi; }
 }
 
 function padUnderTaxi(surfaceY) {
@@ -505,25 +976,7 @@ function landOn(pad, fuel, surfaceY) {
     checkFareStrike();
 }
 
-function onTouchdown(pad, fuel) {
-    if (fuel || !passenger) return;
-    if (passenger.state === 'waiting' && passenger.startPadId === pad.id) {
-        passenger.state = 'aboard';
-        passenger.pickedAt = G.levelTime || 0;
-        sfx('pickup');
-        floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: passenger.upPlease ? 'OUT PLEASE!' : 'TO PAD ' + passenger.targetPadId, life: 1.5 });
-        if (passenger.upPlease) openWormhole();
-    } else if (passenger.state === 'aboard' && passenger.targetPadId === pad.id) {
-        const total = fareValueNow();
-        G.score += total;
-        G.faresPaid = (G.faresPaid || 0) + total;
-        sfx('fare');
-        floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: '+$' + total, life: 1.8 });
-        passenger = null;
-        currentLevel.faresDone++;
-        spawnPassenger();
-    }
-}
+function onTouchdown(pad, fuel) { onTouchdownRev3(pad, fuel); }
 
 function resolveSolid(s, prevBottom, isMover) {
     const a = taxiBox(taxi);
@@ -720,6 +1173,8 @@ function update(dt) {
         }
     });
 
+    updateWalkingFare(dt);
+
     checkFareStrike();
 
     checkWormhole();
@@ -801,15 +1256,6 @@ function openWormhole() {
     if (typeof sfx === 'function') sfx('complete');
 }
 
-function fareValueNow() {
-    if (!passenger) return 0;
-    const T = tune();
-    const start = passenger.fare || T.fareStart;
-    if (passenger.state !== 'aboard' || passenger.pickedAt === null) return Math.round(start);
-    const elapsed = Math.max(0, (G.levelTime || 0) - passenger.pickedAt);
-    return Math.round(Math.max(start * T.fareFloor, start - T.fareDecay * elapsed));
-}
-
 // Wormhole: a ring facing the player. The body (not the folded or lowered gear) must
 // pass through the opening. While the taxi's centre is still outside the ring, it may
 // cross the rim band only if it is lined up to fit through the opening; otherwise it
@@ -830,12 +1276,7 @@ function checkWormhole() {
     if (!wm.open) { bounceOffRim(wm, dc < wm.r); return; }
     if (dFar <= wm.r) {                            // fully inside the opening
         if (passenger && passenger.upPlease && passenger.state === 'aboard') {
-            const total = fareValueNow();
-            G.score += total;
-            floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: '+$' + total, life: 1.8 });
-            passenger = null;
-            currentLevel.faresDone++;
-            completeLevel();
+            deliverFare(true);
         }
         return;
     }
@@ -870,14 +1311,17 @@ function bounceOffRim(wm, fromInside) {
 }
 
 function checkFareStrike() {
-    if (!passenger || passenger.state !== 'waiting' || G.state !== 'playing') return;
-    const fare = { x: passenger.padX - 7, y: passenger.padY - 28, w: 14, h: 28 };
+    if (!passenger || G.state !== 'playing') return;
+    if (passenger.state !== 'waiting' && passenger.state !== 'walking') return;
+    if (passenger.state === 'walking' && taxi.landed) return;   // a fare walking to a parked taxi is never 'hit'
+    const fx = passenger.state === 'walking' ? passenger.walkX : passenger.padX;
+    const fare = { x: fx - 7, y: passenger.padY - 28, w: 14, h: 28 };
     if (!overlap(taxiBox(taxi), fare)) return;
     passenger.state = 'lost';
-    const val = passenger.fare || 100;
+    const val = passenger.fareStart || passenger.fare || 100;
     G.score = Math.max(0, G.score - val);
-    floatingTexts.push({ x: passenger.padX, y: passenger.padY - 40, text: 'FARE HIT -$' + val, life: 1.8 });
-    burst(passenger.padX, passenger.padY - 14, 14, ['#ff7ad9', '#ffffff'], 120);
+    floatingTexts.push({ x: fx, y: passenger.padY - 40, text: 'FARE HIT -$' + val, life: 1.8 });
+    burst(fx, passenger.padY - 14, 14, ['#ff7ad9', '#ffffff'], 120);
     G.faresLost = (G.faresLost || 0) + 1;
     spawnPassenger();
 }
@@ -888,7 +1332,7 @@ function crash(reason) {
     G.levelCrashes = (G.levelCrashes || 0) + 1; G.sameLevelRetry = true;
     burst(taxi.x, taxi.y, 40, ['#ffb347', '#ff5e3a', '#fff3b0', '#ff2e63'], 220);
     if (typeof sfx === 'function') sfx('crash');
-    if (G.lives <= 0) { G.state = 'gameover'; }
+    if (G.lives <= 0) { endRun('gameover'); }
     else {
         G.state = 'crashed';
         setTimeout(() => { if (G.state === 'crashed') { G.score = G.levelStartScore || 0; initLevel(G.levelIndex); beginCalibration(); } }, 1500);
@@ -926,7 +1370,7 @@ function completeLevel() {
     if (G.score > G.bestScore) { G.bestScore = G.score; try { localStorage.setItem('spacetaxi_bestScore', G.bestScore); } catch (e) {} }
     const next = G.levelIndex + 1;
     if (next + 1 > G.progress) { G.progress = Math.min(LEVELS.length, next + 1); try { localStorage.setItem('spacetaxi_progress', G.progress); } catch (e) {} }
-    if (next >= LEVELS.length) { G.state = 'victory'; return; }
+    if (next >= LEVELS.length) { endRun('victory'); return; }
     G.levelStartScore = G.score;
     G.pendingLevel = next;
     G.state = 'levelcomplete';
@@ -1416,10 +1860,13 @@ function render() {
             }
         });
 
-        // Passenger
-        if (passenger) {
-            if (passenger.state === 'waiting') {
-                const px0 = passenger.padX, py0 = passenger.padY;
+        // Passenger (waiting, walking to the taxi, or aboard)
+        if (passenger && (passenger.state === 'waiting' || passenger.state === 'walking')) {
+            const py0 = passenger.padY;
+            const walking = passenger.state === 'walking';
+            const px0 = walking ? passenger.walkX : passenger.padX;
+            if (walking) drawWalkingPerson(ctx, px0, py0, passenger.walkPhase, passenger.walkPaused);
+            else {
                 ctx.fillStyle = '#ff7ad9';
                 ctx.beginPath(); ctx.arc(px0, py0 - 22, 5, 0, Math.PI * 2); ctx.fill();
                 ctx.fillRect(px0 - 4, py0 - 16, 8, 11);
@@ -1432,13 +1879,6 @@ function render() {
                 ctx.beginPath(); ctx.moveTo(px0 - 4, py0 - 32); ctx.lineTo(px0 + 4, py0 - 32); ctx.lineTo(px0, py0 - 27); ctx.fill();
                 ctx.fillStyle = '#000';
                 ctx.fillText(label, px0, py0 - 37);
-            } else {
-                ctx.fillStyle = '#fff'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
-                const fv = fareValueNow(), T = tune();
-                const frac = fv / (passenger.fare || T.fareStart);
-                ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
-                ctx.fillStyle = frac > 0.6 ? '#7dff9a' : (frac > 0.3 ? '#ffe066' : '#ff6b6b');
-                ctx.fillText((passenger.upPlease ? 'OUT PLEASE  -  WORMHOLE' : `TO PAD ${passenger.targetPadId}`) + `   FARE $${fv}`, WORLD.w / 2, 40);
             }
         }
 
@@ -1473,22 +1913,8 @@ function render() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!inPlay) { ctx.fillStyle = 'rgba(0, 2, 10, 0.82)'; ctx.fillRect(0, 0, cw, ch); }
     
-    // HUD
-    if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state)) {
-        ctx.fillStyle = '#fff'; ctx.font = '16px monospace'; ctx.textAlign = 'left';
-        ctx.fillText(`LVL ${G.levelIndex + 1} | CASH $${Math.floor(G.score)} | LIVES ${G.lives}`, 20, 40);
-        const lt = G.levelTime || 0, par = tune().clock;
-        ctx.fillText(`FARES ${currentLevel.faresDone}/${currentLevel.fares}   TIME ${Math.floor(lt / 60)}:${String(Math.floor(lt % 60)).padStart(2, '0')}${par ? ' / ' + Math.floor(par / 60) + ':' + String(Math.floor(par % 60)).padStart(2, '0') : ''}`, 20, 60);
-        // Fuel Bar
-        const fmax = G.fuelMax || 100;
-        ctx.fillStyle = '#333'; ctx.fillRect(20, 70, 100, 6);
-        ctx.fillStyle = G.fuel < fmax * 0.2 ? '#f00' : '#0f0';
-        ctx.fillRect(20, 70, Math.max(0, 100 * G.fuel / fmax), 6);
-        if (taxi && taxi.landed && taxi.landedPad === 'fuel' && G.state === 'playing') {
-            ctx.fillStyle = '#ffcc55'; ctx.font = '13px monospace';
-            ctx.fillText(G.fuel >= fmax - 0.01 ? 'TANK FULL' : (G.score <= 0 ? 'NO CASH' : 'REFUELLING  $1 / 2 FUEL'), 128, 77);
-        }
-    }
+    // HUD: compact header bar + top-left fare meter (rev 3)
+    if (['playing', 'paused', 'crashed', 'calibrating', 'levelcomplete'].includes(G.state)) drawHeader(ctx, cw, ch);
 
     // Controls
     if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state)) {
@@ -1514,15 +1940,7 @@ function render() {
     // Screens
     ctx.textAlign = 'center';
     if (G.state === 'menu') {
-        ctx.font = '50px monospace'; ctx.shadowBlur = 15; ctx.shadowColor = '#0ff';
-        ctx.fillText('SPACE TAXI', cw/2, ch/2 - 60);
-        ctx.shadowBlur = 0;
-        // Buttons
-        drawMenuButton(ctx, cw/2, ch/2, 200, 50, 'START');
-        drawMenuButton(ctx, cw/2, ch/2 + 70, 200, 50, 'LEVEL SELECT');
-        ctx.font = '14px monospace'; ctx.fillStyle = '#aaa';
-        ctx.fillText('Tilt to steer - THRUST - GEAR down to land', cw/2, ch - 40);
-        if (!Tilt.available) ctx.fillText('Tilt not detected - arrow keys steer', cw/2, ch - 20);
+        drawStartScreen(ctx, cw, ch);
     } else if (G.state === 'levelselect') {
         ctx.save();
         ctx.translate(offsetX, offsetY); ctx.scale(scale, scale);
@@ -1559,16 +1977,16 @@ function render() {
         ctx.font = '40px monospace'; ctx.fillText('CRASHED!', cw/2, ch/2 - 20);
         ctx.font = '20px monospace'; ctx.fillText(G.crashMsg, cw/2, ch/2 + 30);
     } else if (G.state === 'gameover') {
-        ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fillRect(0,0,cw,ch);
-        ctx.font = '50px monospace'; ctx.fillText('GAME OVER', cw/2, ch/2 - 20);
-        ctx.font = '20px monospace'; ctx.fillText(`SCORE: ${G.score} | BEST: ${G.bestScore}`, cw/2, ch/2 + 30);
-        ctx.font = '16px monospace'; ctx.fillText('TAP TO MENU', cw/2, ch/2 + 80);
+        ctx.fillStyle = 'rgba(0,0,0,0.82)'; ctx.fillRect(0,0,cw,ch);
+        drawEndScreen(ctx, cw, ch, 'GAME OVER', '#ff3b3b');
     } else if (G.state === 'levelcomplete') {
         ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0,0,cw,ch);
         ctx.font = '44px monospace'; ctx.fillStyle = '#0f0'; ctx.fillText('LEVEL ' + (G.levelIndex + 1) + ' COMPLETE', cw/2, ch/2);
     } else if (G.state === 'victory') {
-        ctx.fillStyle = 'rgba(0,40,0,0.8)'; ctx.fillRect(0,0,cw,ch);
-        ctx.font = '50px monospace'; ctx.fillStyle = '#0f0'; ctx.fillText('ALL LEVELS COMPLETE!', cw/2, ch/2 - 10); ctx.font = '20px monospace'; ctx.fillStyle = '#fff'; ctx.fillText('SCORE: ' + G.score + '  -  TAP FOR MENU', cw/2, ch/2 + 40);
+        ctx.fillStyle = 'rgba(0,40,0,0.82)'; ctx.fillRect(0,0,cw,ch);
+        drawEndScreen(ctx, cw, ch, 'ALL LEVELS COMPLETE!', '#3dff8a');
+    } else if (G.state === 'initials') {
+        Initials.draw(ctx, cw, ch, performance.now());
     }
 }
 
@@ -1592,6 +2010,143 @@ function loop(now) {
     render(); requestAnimationFrame(loop);
 }
 
+
+/* ======================= REV 3: header, fare meter, screens ======================= */
+const ARCADE_COLORS = ['#ff3b3b', '#ffe14d', '#3dff8a', '#4dd2ff', '#ff7ad9', '#ffffff'];
+function arcadeColor(time, offset) { return ARCADE_COLORS[(Math.floor(time / 120) + (offset || 0)) % ARCADE_COLORS.length]; }
+function fmtClock(t) { return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'); }
+function money(n) { return '$' + Math.floor(n); }
+
+// Header geometry in CSS pixels. The fare meter sits at the top-left, the stats run along the bar.
+function headerLayout(cw) {
+    const H = TUNING.headerHeight;
+    const meterW = 118, meterH = 40;
+    UI.speakerBtn = { x: cw - 16, y: H / 2, r: 13 };
+    return { H, meterW, meterH };
+}
+
+function drawHeader(ctx, cw, ch) {
+    const { H, meterW, meterH } = headerLayout(cw);
+    const px = cw < 860 ? 1.5 : 2;      // pixel size for header text; smaller on narrow screens so TIME fits
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = 'rgba(0, 0, 12, 0.88)';
+    ctx.fillRect(0, 0, cw, H);
+    ctx.fillStyle = '#2a3cff';
+    ctx.fillRect(0, H - 2, cw, 2);
+
+    // stats, small pixel text, vertically centred in the bar
+    const ty = Math.round((H - 2 - 7 * px) / 2) + 1;
+    const lt = G.levelTime || 0, par = tune().clock;
+    const fmax = G.fuelMax || 100;
+    const items = [
+        ['1UP', '#ff4d4d'], [money(G.score), '#ffffff'],
+        ['HI', '#ff4d4d'], [money(bestScoreNow()), '#ffffff'],
+        ['LVL', '#4dd2ff'], [String(G.levelIndex + 1), '#ffffff'],
+        ['LIVES', '#4dd2ff'], [String(G.lives), '#ffffff'],
+        ['FARES', '#4dd2ff'], [currentLevel.faresDone + '/' + currentLevel.fares, '#ffffff'],
+        ['TIME', '#4dd2ff'], [fmtClock(lt) + '/' + fmtClock(par), '#ffffff'],
+        ['FUEL', '#4dd2ff']
+    ];
+    let x = meterW + 12;
+    const rightLimit = cw - 40;
+    // fuel bar takes 60px after the FUEL label
+    for (let i = 0; i < items.length; i += 2) {
+        const lw = pixelTextWidth(items[i][0], px), vw = items[i + 1] ? pixelTextWidth(items[i + 1][0], px) : 0;
+        if (x + lw + 4 + vw > rightLimit - 70) break;
+        drawPixelText(ctx, items[i][0], x, ty, px, items[i][1], 'left');
+        x += lw + 4;
+        if (items[i + 1]) { drawPixelText(ctx, items[i + 1][0], x, ty, px, items[i + 1][1], 'left'); x += vw + 8; }
+        else x += 4;
+    }
+    // fuel bar
+    const bw = 60, bh = 8, by = Math.round((H - 2 - bh) / 2);
+    if (x + bw < rightLimit) {
+        ctx.fillStyle = '#222'; ctx.fillRect(x, by, bw, bh);
+        const frac = Math.max(0, Math.min(1, G.fuel / fmax));
+        ctx.fillStyle = frac < 0.2 ? '#ff3b3b' : '#3dff8a';
+        ctx.fillRect(x + 1, by + 1, Math.round((bw - 2) * frac), bh - 2);
+        ctx.strokeStyle = '#888'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, by + 0.5, bw - 1, bh - 1);
+    }
+    // speaker / mute toggle
+    drawSpeakerIcon(ctx, UI.speakerBtn.x, UI.speakerBtn.y, 16, Voice.muted);
+
+    // top-left fare meter
+    ctx.fillStyle = 'rgba(0, 0, 20, 0.92)';
+    ctx.fillRect(0, 0, meterW, meterH);
+    ctx.strokeStyle = '#ffe14d'; ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, meterW - 2, meterH - 2);
+    const p = passenger;
+    if (p && p.state !== 'lost') {
+        const fv = fareValueNow();
+        const frac = p.fareStart ? fv / p.fareStart : 1;
+        const col = frac > 0.6 ? '#3dff8a' : (frac > 0.3 ? '#ffe14d' : '#ff3b3b');
+        const tag = p.upPlease ? 'OUT' : (p.state === 'aboard' ? 'TO ' + p.targetPadId : 'PAD ' + p.startPadId);
+        drawPixelText(ctx, 'FARE', 6, 5, 1, '#ffe14d', 'left');
+        drawPixelText(ctx, tag, meterW - 6, 5, 1, '#9fd8ff', 'right');
+        drawPixelText(ctx, money(fv), meterW / 2, 15, 3, col, 'center');
+    } else {
+        drawPixelText(ctx, 'FARE', 6, 5, 1, '#ffe14d', 'left');
+        drawPixelText(ctx, '--', meterW / 2, 15, 3, '#666', 'center');
+    }
+    if (taxi && taxi.landed && taxi.landedPad === 'fuel' && G.state === 'playing') {
+        ctx.font = 'bold 11px monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffcc55';
+        ctx.fillText(G.fuel >= fmax - 0.01 ? 'TANK FULL' : (G.score <= 0 ? 'NO CASH' : 'REFUELLING'), 6, meterH + 14);
+    }
+    ctx.restore();
+}
+
+function drawWalkingPerson(ctx, x, y, phase, paused) {
+    const swing = paused ? 0 : Math.sin(phase || 0) * 3;
+    ctx.fillStyle = '#ff7ad9';
+    ctx.beginPath(); ctx.arc(x, y - 22, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillRect(x - 4, y - 16, 8, 10);
+    ctx.strokeStyle = '#ff7ad9'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - 1, y - 6); ctx.lineTo(x - 1 - swing, y); ctx.moveTo(x + 1, y - 6); ctx.lineTo(x + 1 + swing, y); ctx.stroke();
+}
+
+function drawStartScreen(ctx, cw, ch) {
+    const t = performance.now();
+    ctx.textAlign = 'center';
+    drawPixelText(ctx, 'SPACE TAXI', cw / 2 + 2, 14 + 2, 5, '#1a1a55', 'center');
+    drawPixelText(ctx, 'SPACE TAXI', cw / 2, 14, 5, arcadeColor(t), 'center');
+    // table on the left half, buttons on the right half
+    const leftCx = cw * 0.30, rightCx = cw * 0.74;
+    drawHighScoreTable(ctx, leftCx, 66, 2, G.menuHighlightRank === undefined ? -1 : G.menuHighlightRank, t);
+    UI.startBtn = { x: rightCx, y: ch * 0.42, w: 210, h: 50 };
+    UI.lvlBtn = { x: rightCx, y: ch * 0.42 + 66, w: 210, h: 50 };
+    drawArcadeButton(ctx, UI.startBtn, 'START', '#3dff8a');
+    drawArcadeButton(ctx, UI.lvlBtn, 'LEVEL SELECT', '#4dd2ff');
+    drawPixelText(ctx, 'BEST ' + money(bestScoreNow()), rightCx, ch * 0.42 - 52, 3, '#ffe14d', 'center');
+    ctx.font = '12px monospace'; ctx.fillStyle = '#aaa';
+    ctx.fillText('Tilt to steer - THRUST - GEAR down to land', rightCx, ch - 34);
+    if (!Tilt.available) ctx.fillText('Tilt not detected - arrow keys steer', rightCx, ch - 18);
+    drawSpeakerIcon(ctx, cw - 22, 18, 18, Voice.muted);
+    UI.speakerBtn = { x: cw - 22, y: 18, r: 16 };
+}
+
+function drawArcadeButton(ctx, b, text, color) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,30,0.8)';
+    ctx.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+    ctx.strokeStyle = color; ctx.lineWidth = 3;
+    ctx.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+    drawPixelText(ctx, text, b.x, b.y - 7, 2, '#ffffff', 'center');
+    ctx.restore();
+}
+
+function drawEndScreen(ctx, cw, ch, title, color) {
+    const t = performance.now();
+    drawPixelText(ctx, title, cw / 2, 14, 4, color, 'center');
+    drawHighScoreTable(ctx, cw * 0.30, 62, 2, G.newHighRank === undefined ? -1 : G.newHighRank, t);
+    const rx = cw * 0.74;
+    drawPixelText(ctx, 'YOUR SCORE', rx, ch * 0.36, 2, '#4dd2ff', 'center');
+    const flash = G.newHighRank >= 0;
+    drawPixelText(ctx, money(G.score), rx, ch * 0.36 + 24, 5, flash ? arcadeColor(t) : '#ffffff', 'center');
+    if (flash) drawPixelText(ctx, 'NEW HIGH SCORE!', rx, ch * 0.36 + 70, 2, arcadeColor(t, 2), 'center');
+    drawPixelText(ctx, 'TAP FOR MENU', rx, ch - 36, 2, (Math.floor(t / 500) % 2) ? '#ffffff' : '#888888', 'center');
+}
+
 window.SpaceTaxi = { 
     G, input, Tilt, 
     step: (seconds) => { const n = Math.floor(seconds / PHYSICS_STEP); for (let i = 0; i < n; i++) update(PHYSICS_STEP); },
@@ -1599,7 +2154,8 @@ window.SpaceTaxi = {
     LEVELS,
     setState: (s) => G.state = s, 
     loadLevel: (i) => { G.levelIndex = i; G.state = 'playing'; initLevel(i); },
-    beginCalibration, toggleGear: () => toggleGear(), 
+    beginCalibration, toggleGear: () => toggleGear(), Voice, HighScores, Initials, TUNING, fareValueNow, estimateIdealSeconds, endRun, UI,
+    setPassenger: (p) => { passenger = p; }, 
     version: G.version 
 };
 requestAnimationFrame(loop);
