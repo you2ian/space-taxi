@@ -59,8 +59,8 @@ const TUNING = {
     },
     voice: {
         volume: 0.9,         // C64-style human passenger clips
-        minRate: 1.37,       // linked pitch and speed, randomized once per fare
-        maxRate: 1.53,
+        minRate: 1.16,       // linked pitch and speed, randomized once per fare
+        maxRate: 1.30,
         heyTaxi: 'Hey taxi!'
     },
 
@@ -68,9 +68,13 @@ const TUNING = {
     exit: {
         x: 480,              // exit is always centred horizontally at the top of the play area
         y: 94,               // centre height: just below the header on a landscape phone
-        openWidths: 2.0      // open opening diameter = 2 x taxi width, every level
+        openWidths: 2.0      // rev 5 wormhole opening diameter = 2 x taxi width (84 px)
+    },
+    exitStrip: {
+        width: 168           // rev 6: open gap in the top boundary line, 2 x the old 84 px opening
     },
     fareStep: 0.25,          // fares count down in 25-cent steps
+    fareDecayScale: 0.9,     // rev 6: fare meter counts down 10% slower
     gearLegLength: 14.45,    // rev 5: 15% shorter than rev 4 (17)
     gearSplay: 13,           // how far each foot sits outside its hip, local units
     startFareFromLevel: 2,   // from this level on, a fare is already aboard at the start
@@ -88,6 +92,8 @@ const TUNING = {
         { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, wormOpen: 1.61, obstacleSpeed: 1.0, theme: "volcano" },
         { level: 11, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, wormOpen: 1.45, obstacleSpeed: 1.0, theme: "gauntlet" },
         { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "gauntlet" },
+        { level: 13, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 230, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "ice" },
+        { level: 14, gravity: 150, thrust: 340, tilt: 20, burn: 3.0, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.05, theme: "shipyard" },
     ]
 };
 function tune(idx) { return TUNING.levels[Math.max(0, Math.min(TUNING.levels.length - 1, idx === undefined ? G.levelIndex : idx))]; }
@@ -105,7 +111,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.5.0",
+    version: "0.6.0",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -243,9 +249,9 @@ canvas.addEventListener('pointerdown', e => {
         else if (UI.lvlBtn && inBox(px, py, UI.lvlBtn.x, UI.lvlBtn.y, UI.lvlBtn.w, UI.lvlBtn.h)) G.state = 'levelselect';
     } else if (G.state === 'levelselect') {
         const wp = screenToWorld(px, py);
-        const cols = 6, rows = 2, btnW = 130, btnH = 70, pad = 20;
+        const cols = 7, rows = 2, btnW = 112, btnH = 70, pad = 14;
         const startX = (WORLD.w - (cols * (btnW + pad))) / 2, startY = 100;
-        for(let i=0; i<12; i++) {
+        for(let i=0; i<LEVELS.length; i++) {
             const r = Math.floor(i/cols), c = i % cols;
             const bx = startX + c * (btnW + pad), by = startY + r * (btnH + pad);
             if (wp.x > bx && wp.x < bx + btnW && wp.y > by && wp.y < by + btnH) {
@@ -472,7 +478,36 @@ const LEVELS = [
       {type: 'fireball', x: 250, y: 510, vy: -240, period: 4.0, offset: 0, r: 11},
       {type: 'swinglog', x: 480, y: 215, len: 100, amp: 0.8, period: 3.4, offset: 0},
       {type: 'bird', x: 250, y: 220, range: 110, speed: 0.9, bob: 14},
-      {type: 'laser', x1: 690, y1: 200, x2: 740, y2: 380, period: 3.2, offset: 0.3}] }
+      {type: 'laser', x1: 690, y1: 200, x2: 740, y2: 380, period: 3.2, offset: 0.3}] },
+
+  { name: "Glacier Cavern", theme: "ice", quota: 3,
+    spawn: {x: 70, y: 90}, exit: {x: 460, y: 60, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30},
+             {x: 40, y: 380, w: 170, h: 18}, {x: 300, y: 300, w: 150, h: 18},
+             {x: 530, y: 300, w: 150, h: 18}, {x: 760, y: 380, w: 170, h: 18},
+             {x: 420, y: 420, w: 120, h: 18}],
+    pads: [{id: 1, x: 125, y: 380, w: 110}, {id: 2, x: 375, y: 300, w: 110}, {id: 3, x: 605, y: 300, w: 110}, {id: 4, x: 845, y: 380, w: 110}],
+    fuelPad: {x: 480, y: 420, w: 90},
+    obstacles: [
+      {type: 'icicle', x: 250, y: 0, len: 46, period: 5.2, offset: 0},
+      {type: 'icicle', x: 480, y: 0, len: 50, period: 5.6, offset: 2.4},
+      {type: 'icicle', x: 712, y: 0, len: 46, period: 5.2, offset: 1.3},
+      {type: 'icicle', x: 170, y: 0, len: 40, period: 6.0, offset: 3.6},
+      {type: 'icicle', x: 800, y: 0, len: 40, period: 6.0, offset: 0.8}] },
+
+  { name: "Shipyard", theme: "shipyard", quota: 3,
+    spawn: {x: 70, y: 100}, exit: {x: 460, y: 60, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30},
+             {x: 60, y: 400, w: 160, h: 18}, {x: 740, y: 400, w: 160, h: 18},
+             {x: 290, y: 320, w: 140, h: 18}, {x: 530, y: 320, w: 140, h: 18},
+             {x: 400, y: 440, w: 160, h: 18}],
+    pads: [{id: 1, x: 140, y: 400, w: 110}, {id: 2, x: 360, y: 320, w: 110}, {id: 3, x: 600, y: 320, w: 110}, {id: 4, x: 820, y: 400, w: 110}],
+    fuelPad: {x: 480, y: 440, w: 90},
+    obstacles: [
+      {type: 'crane', x: 150, x2: 420, y: 120, len: 105, w: 46, h: 30, speed: 55, offset: 0},
+      {type: 'crane', x: 540, x2: 820, y: 120, len: 105, w: 46, h: 30, speed: 60, offset: 2.5},
+      {type: 'crane', x: 330, x2: 630, y: 60, len: 120, w: 40, h: 26, speed: 45, offset: 1.2},
+      {type: 'asteroid', x: 120, y: 200, r: 18, vx: 55, vy: 35}] }
 ];
 
 let taxi = null, currentLevel = null, passenger = null, floatingTexts = [];
@@ -877,13 +912,12 @@ function fareQuote(idealSeconds, levelIdx) {
     const allotted = idealSeconds * F.handicap + F.flatSeconds;
     const start = Math.max(F.minStart, Math.round(allotted * F.dollarsPerSecond * 4) / 4);
     const floor = Math.round(start * tune(levelIdx).fareFloor * 4) / 4;
-    return { start, allotted, decayPerSec: (start - floor) / allotted, floor, ideal: idealSeconds };
+    return { start, allotted, decayPerSec: (start - floor) / allotted * TUNING.fareDecayScale, floor, ideal: idealSeconds };
 }
 
 function fareDestinationPoint(p) {
     if (p.upPlease || p.targetPadId === null) {
-        const wm = currentLevel.worm;
-        if (wm && wm.visible) return { x: wm.x, y: wm.y };
+        if (currentLevel.exitOpen) return { x: TUNING.exit.x, y: exitLineY() + 20 };
         const ex = currentLevel.exit; return { x: ex.x + ex.w / 2, y: ex.y + ex.h / 2 };
     }
     const pad = currentLevel.pads.find(q => q.id === p.targetPadId);
@@ -1252,11 +1286,7 @@ function update(dt) {
             if (taxi.x > WORLD.w + TAXI_HW) taxi.x = -TAXI_HW;
         } else if (taxi.x - TAXI_HW < 0 || taxi.x + TAXI_HW > WORLD.w) crash('HIT WALL');
         
-        if (taxi.y - TAXI_TOP < 0) { 
-            taxi.y = TAXI_TOP; 
-            if (taxi.vy < -TUNING.safeLandVy) crash('HIT CEILING'); 
-            else taxi.vy = 0; 
-        }
+        checkExitStrip();
         if (taxi.y > WORLD.h + 40) crash('OUT OF BOUNDS');
 
         currentLevel.solids.forEach(s => resolveSolid(s, prevBottom, false));
@@ -1293,7 +1323,7 @@ function update(dt) {
 
     checkFareStrike();
 
-    checkWormhole();
+    // rev 6: wormhole removed; the exit strip is checked in the ceiling step
 
     for (let i = floatingTexts.length - 1; i >= 0; i--) { const ft = floatingTexts[i]; ft.y -= 30 * dt; ft.life -= dt; if (ft.life <= 0) floatingTexts.splice(i, 1); }
     stepParticles(dt);
@@ -1311,6 +1341,81 @@ function fareCountFor(idx) {
     if (n <= 4) return 3 + Math.floor(Math.random() * 3);
     if (n <= 8) return 5;
     return 6 + Math.floor(Math.random() * 4);
+}
+
+
+/* ---------- rev 6: exit strip in the top boundary line (header line), no wormhole ---------- */
+function exitLineY() {
+    // world y of the line under the HUD header (landscape), or the top of the play field if it starts below the header
+    return Math.max(0, (TUNING.headerHeight - offsetY) / scale);
+}
+function exitGap() {
+    const w = TUNING.exitStrip.width;
+    return { l: TUNING.exit.x - w / 2, r: TUNING.exit.x + w / 2 };
+}
+function checkExitStrip() {
+    const lineY = exitLineY();
+    if (taxi.y - TAXI_TOP >= lineY) return;
+    const gap = exitGap();
+    const open = !!(currentLevel && currentLevel.exitOpen);
+    const fits = taxi.x - TAXI_HW >= gap.l && taxi.x + TAXI_HW <= gap.r;
+    if (open && fits) {
+        if (passenger && passenger.state === 'aboard' && passenger.upPlease) deliverFare(true);
+        else completeLevel();
+        return;
+    }
+    taxi.y = lineY + TAXI_TOP;
+    if (taxi.vy < -TUNING.safeLandVy) crash('HIT CEILING');
+    else taxi.vy = 0;
+}
+function drawExitStripScreen(ctx) {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(scale, scale);
+    drawExitStrip(ctx);
+    ctx.restore();
+}
+function drawExitStrip(ctx) {
+    if (!currentLevel) return;
+    const y = exitLineY(), gap = exitGap();
+    const open = !!currentLevel.exitOpen;
+    const t = performance.now() / 1000;
+    ctx.save();
+    // top boundary line, broken by the gap when the exit is open
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#2a3cff';
+    ctx.shadowBlur = 6; ctx.shadowColor = '#2a3cff';
+    ctx.beginPath();
+    if (open) {
+        ctx.moveTo(0, y); ctx.lineTo(gap.l, y);
+        ctx.moveTo(gap.r, y); ctx.lineTo(WORLD.w, y);
+    } else {
+        ctx.moveTo(0, y); ctx.lineTo(WORLD.w, y);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    if (open) {
+        // subtle edge markers and a soft glow in the open strip
+        const pulse = 0.6 + 0.4 * Math.sin(t * 4);
+        const g = ctx.createLinearGradient(0, y, 0, y + 46);
+        g.addColorStop(0, 'rgba(120, 255, 200, ' + (0.35 * pulse) + ')');
+        g.addColorStop(1, 'rgba(120, 255, 200, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(gap.l, y, gap.r - gap.l, 46);
+        ctx.fillStyle = '#7dffc8';
+        for (const ex of [gap.l, gap.r]) {
+            ctx.fillRect(ex - 2, y - 2, 4, 14);
+        }
+        ctx.fillStyle = 'rgba(160, 255, 215, 0.9)';
+        ctx.fillRect(gap.l, y - 1.5, gap.r - gap.l, 3);
+    } else {
+        // closed: solid line, faint seam marks showing where the strip will open
+        ctx.strokeStyle = 'rgba(160, 180, 255, 0.55)';
+        ctx.lineWidth = 1.5;
+        for (const ex of [gap.l, gap.r]) { ctx.beginPath(); ctx.moveTo(ex, y - 3); ctx.lineTo(ex, y + 4); ctx.stroke(); }
+    }
+    ctx.restore();
 }
 
 function setupWormhole() {
@@ -1352,7 +1457,7 @@ function openWormhole() {
     wm.open = true;
     currentLevel.exitOpen = true;
     floatingTexts.push({ x: wm.x, y: wm.y + wm.outer + 22, text: 'EXIT OPEN', life: 2.2 });
-    burst(wm.x, wm.y, 30, ['#c77dff', '#7df9ff', '#ffffff'], 160);
+    burst(wm.x, wm.y, 12, ['#39ff14', '#b6ffb0'], 90);   // rev 6: small green puff, no wormhole colours
     if (typeof sfx === 'function') sfx('complete');
 }
 
@@ -1578,6 +1683,7 @@ function drawNeonRect(ctx, x, y, w, h, color, glow = 10) {
 }
 
 // rev 5: modern high-res DeLorean-style hover taxi (35B draft, reviewed and fixed)
+// rev 6: richer DeLorean-style cab (35B draft, reviewed and fixed)
 function drawTaxi(ctx) {
     const face = taxi.face || 1;
     const gear = taxi.gearAnim === undefined ? (taxi.gearDown ? 1 : 0) : taxi.gearAnim;
@@ -1587,7 +1693,6 @@ function drawTaxi(ctx) {
     ctx.rotate(taxi.angle || 0);
     ctx.scale(face * 1.25, 1.25);
 
-    // ââ Hover glow under car when gear is tucked ââ
     if (gear < 0.95) {
         const glowAlpha = 0.6 * (1 - gear);
         const hg = ctx.createRadialGradient(0, 10, 0, 0, 10, 22);
@@ -1600,13 +1705,20 @@ function drawTaxi(ctx) {
         ctx.fill();
     }
 
-    // ââ Landing legs (15% shorter, metallic gradient strokes) ââ
-    // LEGS_DOWN = 21.25 world units. Local y = LEGS_DOWN / 1.25 = 17.0
-    // Foot pad bottom must sit at local y = 17.0 when gear = 1
+    if (input.thrust && G.fuel > 0 && G.state === 'playing') {
+        const tg = ctx.createRadialGradient(0, 7, 0, 0, 7, 14);
+        tg.addColorStop(0, 'rgba(100, 180, 255, 0.45)');
+        tg.addColorStop(0.5, 'rgba(60, 140, 255, 0.2)');
+        tg.addColorStop(1, 'rgba(40, 100, 255, 0)');
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.ellipse(0, 7, 14, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
     {
         const hipY = 5.5;
         const footPadH = 2.0;
-        // When gear=1, foot pad center y = 17.0 - footPadH/2 = 16.0
         const footYDown = 17.0 - footPadH / 2;
         const footYTuck = 7.0;
         const splay = 4.0;
@@ -1616,23 +1728,31 @@ function drawTaxi(ctx) {
             const footX = s * (10 + 1.5 + splay * gear);
             const footY = footYTuck + (footYDown - footYTuck) * gear;
 
-            // Main leg strut with metallic gradient
+            // Main leg strut
             const legGrad = ctx.createLinearGradient(hipX, hipY, footX, footY);
-            legGrad.addColorStop(0, '#d0d5dc');
-            legGrad.addColorStop(0.3, '#a8b0b8');
-            legGrad.addColorStop(0.7, '#8a929c');
+            legGrad.addColorStop(0, '#e0e5ec');
+            legGrad.addColorStop(0.25, '#b8c0c8');
+            legGrad.addColorStop(0.6, '#8a929c');
             legGrad.addColorStop(1, '#6b737d');
             ctx.strokeStyle = legGrad;
-            ctx.lineWidth = 1.8;
+            ctx.lineWidth = 2.0;
             ctx.lineCap = 'round';
             ctx.beginPath();
             ctx.moveTo(hipX, hipY);
             ctx.lineTo(footX, footY);
             ctx.stroke();
 
+            // Rim light on leg
+            ctx.strokeStyle = 'rgba(200, 220, 255, 0.35)';
+            ctx.lineWidth = 0.6;
+            ctx.beginPath();
+            ctx.moveTo(hipX + s * 0.8, hipY);
+            ctx.lineTo(footX + s * 0.8, footY);
+            ctx.stroke();
+
             // Diagonal brace
             const braceGrad = ctx.createLinearGradient(s * 3.5, 6.3, (hipX + footX) / 2, (hipY + footY) / 2);
-            braceGrad.addColorStop(0, '#9aa2ac');
+            braceGrad.addColorStop(0, '#a0a8b2');
             braceGrad.addColorStop(1, '#6e767f');
             ctx.strokeStyle = braceGrad;
             ctx.lineWidth = 1.0;
@@ -1641,42 +1761,52 @@ function drawTaxi(ctx) {
             ctx.lineTo((hipX + footX) / 2, (hipY + footY) / 2);
             ctx.stroke();
 
-            // Hip joint (round)
+            // Hip joint
             ctx.beginPath();
-            ctx.arc(hipX, hipY, 1.2, 0, Math.PI * 2);
-            const jointGrad = ctx.createRadialGradient(hipX - 0.3, hipY - 0.3, 0, hipX, hipY, 1.2);
-            jointGrad.addColorStop(0, '#e8ecf0');
-            jointGrad.addColorStop(1, '#7a8290');
+            ctx.arc(hipX, hipY, 1.3, 0, Math.PI * 2);
+            const jointGrad = ctx.createRadialGradient(hipX - 0.3, hipY - 0.3, 0, hipX, hipY, 1.3);
+            jointGrad.addColorStop(0, '#f0f4f8');
+            jointGrad.addColorStop(0.6, '#c0c8d0');
+            jointGrad.addColorStop(1, '#6a7280');
             ctx.fillStyle = jointGrad;
             ctx.fill();
+            ctx.strokeStyle = 'rgba(180, 200, 220, 0.5)';
+            ctx.lineWidth = 0.6;
+            ctx.stroke();
 
-            // Foot pad with shading
+            // Foot pad
             ctx.save();
             ctx.translate(footX, footY);
-            ctx.rotate(s * 0.2 * gear);
+            // rev 6: feet stay level so their bottom sits on the collision line
 
-            // Pad body
             const padGrad = ctx.createLinearGradient(0, -footPadH / 2, 0, footPadH / 2);
-            padGrad.addColorStop(0, '#4a4f56');
-            padGrad.addColorStop(0.4, '#2a2d33');
+            padGrad.addColorStop(0, '#5a5f66');
+            padGrad.addColorStop(0.3, '#3a3d43');
             padGrad.addColorStop(1, '#1a1c20');
             ctx.fillStyle = padGrad;
             ctx.beginPath();
-            ctx.roundRect(-4.5, -footPadH / 2, 9, footPadH, 0.8);
+            ctx.roundRect(-5, -footPadH / 2, 10, footPadH, 0.8);
             ctx.fill();
 
-            // Pad top highlight
-            ctx.fillStyle = gear > 0.5 ? 'rgba(220, 230, 240, 0.7)' : 'rgba(120, 120, 130, 0.5)';
+            // Pad edge highlight
+            ctx.strokeStyle = 'rgba(200, 210, 225, 0.6)';
+            ctx.lineWidth = 0.6;
             ctx.beginPath();
-            ctx.roundRect(-4.0, -footPadH / 2, 8, 0.8, 0.4);
+            ctx.roundRect(-5, -footPadH / 2, 10, footPadH, 0.8);
+            ctx.stroke();
+
+            // Pad top highlight strip
+            ctx.fillStyle = gear > 0.5 ? 'rgba(230, 240, 250, 0.75)' : 'rgba(140, 140, 150, 0.5)';
+            ctx.beginPath();
+            ctx.roundRect(-4.2, -footPadH / 2, 8.4, 0.7, 0.3);
             ctx.fill();
 
             // Ankle joint
             ctx.beginPath();
-            ctx.arc(0, -footPadH / 2 - 0.5, 0.9, 0, Math.PI * 2);
-            const ankleGrad = ctx.createRadialGradient(-0.2, -footPadH / 2 - 0.7, 0, 0, -footPadH / 2 - 0.5, 0.9);
-            ankleGrad.addColorStop(0, '#dde2e8');
-            ankleGrad.addColorStop(1, '#8a9099');
+            ctx.arc(0, -footPadH / 2 - 0.6, 1.0, 0, Math.PI * 2);
+            const ankleGrad = ctx.createRadialGradient(-0.2, -footPadH / 2 - 0.8, 0, 0, -footPadH / 2 - 0.6, 1.0);
+            ankleGrad.addColorStop(0, '#e8ecf0');
+            ankleGrad.addColorStop(1, '#7a8090');
             ctx.fillStyle = ankleGrad;
             ctx.fill();
 
@@ -1684,7 +1814,6 @@ function drawTaxi(ctx) {
         }
     }
 
-    // ââ Thrust flame downward from belly ââ
     if (input.thrust && G.fuel > 0 && G.state === 'playing') {
         const fl = 14 + Math.random() * 10;
         const flicker = 0.85 + Math.random() * 0.15;
@@ -1718,25 +1847,16 @@ function drawTaxi(ctx) {
         ctx.fill();
     }
 
-    // ââ Body: low wedge with smooth curves, nose to the right ââ
     const bodyPath = () => {
         ctx.beginPath();
         ctx.moveTo(-19, 6.5);
-        // Bottom edge (slight curve)
         ctx.lineTo(18.5, 6.5);
-        // Nose front - smooth curve up
         ctx.quadraticCurveTo(19.5, 5.5, 19.5, 2.5);
-        // Hood - smooth curve
         ctx.quadraticCurveTo(16, -0.5, 12, -1.5);
-        // Windscreen rise
         ctx.quadraticCurveTo(8, -5.5, 4, -7.5);
-        // Roof - gentle curve
         ctx.quadraticCurveTo(-2, -9.0, -8, -8.5);
-        // Rear deck slope
         ctx.quadraticCurveTo(-12, -7.5, -15, -5.5);
-        // Tail top curve
         ctx.quadraticCurveTo(-18, -4.5, -19.5, -3);
-        // Tail bottom
         ctx.quadraticCurveTo(-19.8, 1.5, -19, 6.5);
         ctx.closePath();
     };
@@ -1744,10 +1864,10 @@ function drawTaxi(ctx) {
     // Body fill with brushed steel gradient
     const bg = ctx.createLinearGradient(0, -10, 0, 7);
     bg.addColorStop(0, '#f8faf0');
-    bg.addColorStop(0.2, '#e0e4ea');
-    bg.addColorStop(0.4, '#c3c9d0');
-    bg.addColorStop(0.65, '#9aa2ab');
-    bg.addColorStop(0.85, '#7a838d');
+    bg.addColorStop(0.15, '#e8ecf2');
+    bg.addColorStop(0.35, '#c8ced6');
+    bg.addColorStop(0.55, '#a0a8b2');
+    bg.addColorStop(0.75, '#7a838d');
     bg.addColorStop(1, '#5b626b');
 
     ctx.save();
@@ -1758,68 +1878,149 @@ function drawTaxi(ctx) {
     ctx.fill();
     ctx.restore();
 
-    // ââ Body details (clipped to body shape) ââ
     ctx.save();
     bodyPath();
     ctx.clip();
 
-    // Brushed steel horizontal lines
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
-    ctx.lineWidth = 0.4;
-    for (let y = -8; y < 6; y += 1.4) {
+    // Glossy highlight band across upper body
+    const glossGrad = ctx.createLinearGradient(-10, -9, 5, -3);
+    glossGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    glossGrad.addColorStop(0.3, 'rgba(255, 255, 255, 0.35)');
+    glossGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.5)');
+    glossGrad.addColorStop(0.7, 'rgba(255, 255, 255, 0.35)');
+    glossGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glossGrad;
+    ctx.beginPath();
+    ctx.moveTo(-16, -7);
+    ctx.quadraticCurveTo(-5, -9.5, 6, -6);
+    ctx.quadraticCurveTo(10, -4, 14, -1);
+    ctx.lineTo(14, 1);
+    ctx.quadraticCurveTo(8, -2, 4, -4.5);
+    ctx.quadraticCurveTo(-4, -7.5, -16, -5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lower reflection (subtle warm)
+    const refGrad = ctx.createLinearGradient(0, 3, 0, 6.5);
+    refGrad.addColorStop(0, 'rgba(200, 210, 230, 0)');
+    refGrad.addColorStop(0.5, 'rgba(180, 200, 230, 0.15)');
+    refGrad.addColorStop(1, 'rgba(160, 180, 210, 0.08)');
+    ctx.fillStyle = refGrad;
+    ctx.beginPath();
+    ctx.moveTo(-18, 3);
+    ctx.lineTo(18, 3);
+    ctx.lineTo(18, 6.5);
+    ctx.lineTo(-18, 6.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+
+    ctx.save();
+    bodyPath();
+    ctx.clip();
+
+    ctx.strokeStyle = 'rgba(40, 48, 62, 0.75)';
+    ctx.lineWidth = 0.7;
+
+    // Hood panel line
+    ctx.beginPath();
+    ctx.moveTo(12, -1.5);
+    ctx.lineTo(12, 6.5);
+    ctx.stroke();
+
+    // Front fender line
+    ctx.beginPath();
+    ctx.moveTo(8, -4.5);
+    ctx.quadraticCurveTo(9, 0, 9, 6.5);
+    ctx.stroke();
+
+    // Rear quarter panel line
+    ctx.beginPath();
+    ctx.moveTo(-12, -7.0);
+    ctx.quadraticCurveTo(-13, -2, -13, 6.5);
+    ctx.stroke();
+
+    // Door line (gull-wing seam) - vertical with slight angle
+    ctx.strokeStyle = 'rgba(60, 70, 85, 0.55)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(4, -7.5);
+    ctx.lineTo(3, 6.5);
+    ctx.stroke();
+
+    // Gull-wing door seam (top edge, showing door hinge area)
+    ctx.strokeStyle = 'rgba(60, 70, 85, 0.45)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(-8, -8.5);
+    ctx.quadraticCurveTo(-4, -8.8, 4, -7.5);
+    ctx.stroke();
+
+    // black lower rocker trim
+    const trimGrad = ctx.createLinearGradient(0, 4.0, 0, 6.8);
+    trimGrad.addColorStop(0, '#1a1a1a'); trimGrad.addColorStop(0.5, '#0d0d0d'); trimGrad.addColorStop(1, '#1a1a1a');
+    ctx.fillStyle = trimGrad; ctx.fillRect(-20, 4.4, 40, 2.4);
+    // rear louvres on the engine deck
+    for (let i = 0; i < 4; i++) {
+        const lx = -17.6 + i * 1.7, ly = -4.6 + i * 0.15;
+        ctx.fillStyle = '#141414';
+        ctx.beginPath(); ctx.roundRect(lx, ly, 0.9, 3.0, 0.3); ctx.fill();
+        ctx.fillStyle = 'rgba(220, 230, 245, 0.35)'; ctx.fillRect(lx + 0.9, ly, 0.25, 3.0);
+    }
+
+    // Side vent louvers (behind front wheel area)
+    ctx.strokeStyle = 'rgba(70, 80, 95, 0.35)';
+    ctx.lineWidth = 0.6;
+    for (let i = 0; i < 3; i++) {
+        const vy = 0 + i * 1.5;
         ctx.beginPath();
-        ctx.moveTo(-20, y);
-        ctx.lineTo(20, y + 0.2);
+        ctx.moveTo(9.5, vy);
+        ctx.lineTo(11.5, vy);
         ctx.stroke();
     }
 
-    // Subtle specular highlight along upper body
-    const specGrad = ctx.createLinearGradient(-15, -8, 10, -3);
-    specGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-    specGrad.addColorStop(0.3, 'rgba(255, 255, 255, 0.25)');
-    specGrad.addColorStop(0.6, 'rgba(255, 255, 255, 0.35)');
-    specGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = specGrad;
-    ctx.beginPath();
-    ctx.moveTo(-14, -6);
-    ctx.quadraticCurveTo(0, -7.5, 10, -2);
-    ctx.lineTo(10, -0.5);
-    ctx.quadraticCurveTo(0, -5.5, -14, -4.5);
-    ctx.closePath();
-    ctx.fill();
-
-    // Black lower rocker trim
-    const trimGrad = ctx.createLinearGradient(0, 4.0, 0, 6.8);
-    trimGrad.addColorStop(0, '#1a1a1a');
-    trimGrad.addColorStop(0.5, '#0d0d0d');
-    trimGrad.addColorStop(1, '#1a1a1a');
-    ctx.fillStyle = trimGrad;
-    ctx.fillRect(-20, 4.2, 40, 2.6);
-
-    // Rear louvres on engine deck
-    for (let i = 0; i < 5; i++) {
-        const lx = -17.5 + i * 1.9;
-        const ly = -5.0 + i * 0.2;
-        const lGrad = ctx.createLinearGradient(lx, ly, lx + 1.0, ly + 3.0);
-        lGrad.addColorStop(0, '#2a2a2a');
-        lGrad.addColorStop(0.5, '#111111');
-        lGrad.addColorStop(1, '#1e1e1e');
-        ctx.fillStyle = lGrad;
-        ctx.beginPath();
-        ctx.roundRect(lx, ly, 1.0, 3.0, 0.3);
-        ctx.fill();
-    }
-
     ctx.restore();
 
-    // Body outline - smooth anti-aliased stroke
-    ctx.strokeStyle = 'rgba(20, 20, 25, 0.7)';
-    ctx.lineWidth = 0.6;
-    ctx.lineJoin = 'round';
-    bodyPath();
+    ctx.save();
+    // Top edge light
+    ctx.strokeStyle = 'rgba(220, 235, 255, 0.6)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-18, -4.2);
+    ctx.quadraticCurveTo(-15, -5.5, -12, -7.2);
+    ctx.quadraticCurveTo(-8, -8.5, -2, -9.0);
+    ctx.quadraticCurveTo(4, -7.5, 8, -5.5);
+    ctx.quadraticCurveTo(12, -1.5, 16, -0.5);
     ctx.stroke();
 
-    // ââ Canopy: dark tinted glass with reflection ââ
+    // Bottom edge subtle light
+    ctx.strokeStyle = 'rgba(150, 180, 220, 0.3)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(-19, 6.5);
+    ctx.lineTo(18.5, 6.5);
+    ctx.stroke();
+
+    // Nose edge light
+    ctx.strokeStyle = 'rgba(200, 220, 250, 0.5)';
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(19.5, 2.5);
+    ctx.quadraticCurveTo(19.5, 5.5, 18.5, 6.5);
+    ctx.stroke();
+
+    // Tail edge light
+    ctx.strokeStyle = 'rgba(180, 200, 230, 0.4)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(-19.5, -3);
+    ctx.quadraticCurveTo(-19.8, 1.5, -19, 6.5);
+    ctx.stroke();
+    ctx.restore();
+
+    // rev 6: dark tinted DeLorean canopy, kept for identity, with a glowing cyan edge and glass reflection
+    ctx.save();
     ctx.beginPath();
     ctx.moveTo(3.6, -6.8);
     ctx.quadraticCurveTo(-2, -8.2, -7.6, -7.8);
@@ -1827,133 +2028,120 @@ function drawTaxi(ctx) {
     ctx.lineTo(7.5, -2.6);
     ctx.quadraticCurveTo(5.5, -5.0, 3.6, -6.8);
     ctx.closePath();
-
     const canopyGrad = ctx.createLinearGradient(-10, -8, 7, -2);
-    canopyGrad.addColorStop(0, '#0a0e16');
-    canopyGrad.addColorStop(0.4, '#151a24');
-    canopyGrad.addColorStop(0.7, '#1a2030');
-    canopyGrad.addColorStop(1, '#0f1420');
+    canopyGrad.addColorStop(0, '#070a12');
+    canopyGrad.addColorStop(0.45, '#141b2a');
+    canopyGrad.addColorStop(0.75, '#1d2a42');
+    canopyGrad.addColorStop(1, '#0b101c');
     ctx.fillStyle = canopyGrad;
     ctx.fill();
-
-    // Canopy reflection highlight
+    // glass reflection streak
+    ctx.save(); ctx.clip();
+    ctx.fillStyle = 'rgba(150, 215, 255, 0.28)';
     ctx.beginPath();
-    ctx.moveTo(1, -7.0);
-    ctx.quadraticCurveTo(-3, -7.5, -6, -6.5);
-    ctx.lineTo(-5, -5.0);
-    ctx.quadraticCurveTo(-2, -5.8, 1, -5.5);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(140, 200, 255, 0.12)';
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(160, 220, 255, 0.5)';
-    ctx.lineWidth = 0.5;
+    ctx.moveTo(-6.5, -7.9); ctx.lineTo(-3.5, -8.1); ctx.lineTo(-6.5, -3.0); ctx.lineTo(-9.0, -3.1);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(120, 200, 255, 0.16)';
     ctx.beginPath();
-    ctx.moveTo(3.6, -6.8);
-    ctx.quadraticCurveTo(-2, -8.2, -7.6, -7.8);
-    ctx.quadraticCurveTo(-9.5, -6.0, -10.5, -3.2);
-    ctx.lineTo(7.5, -2.6);
-    ctx.quadraticCurveTo(5.5, -5.0, 3.6, -6.8);
-    ctx.closePath();
+    ctx.moveTo(-2.2, -8.2); ctx.lineTo(-1.0, -8.2); ctx.lineTo(-3.6, -2.9); ctx.lineTo(-4.6, -2.9);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // glowing window edge
+    ctx.shadowBlur = 5; ctx.shadowColor = 'rgba(90, 210, 255, 0.9)';
+    ctx.strokeStyle = 'rgba(140, 225, 255, 0.85)'; ctx.lineWidth = 0.7;
     ctx.stroke();
+    ctx.restore();
 
-    // ââ Gull-wing door seam ââ
-    ctx.strokeStyle = 'rgba(30, 30, 35, 0.85)';
-    ctx.lineWidth = 0.6;
-    ctx.lineCap = 'round';
-    // Front seam
-    ctx.beginPath();
-    ctx.moveTo(3.2, -7.0);
-    ctx.quadraticCurveTo(3.4, -1.5, 3.5, 4.2);
-    ctx.stroke();
-    // Rear seam
-    ctx.beginPath();
-    ctx.moveTo(-9.5, -7.4);
-    ctx.quadraticCurveTo(-9.8, -1.5, -10.1, 4.2);
-    ctx.stroke();
-    // Bottom horizontal seam
-    ctx.beginPath();
-    ctx.moveTo(-9.8, -1.0);
-    ctx.quadraticCurveTo(-3, -0.6, 3.4, -0.8);
-    ctx.stroke();
-
-    // ââ Tail lights: red band across the rear ââ
-    const tailGrad = ctx.createLinearGradient(-19.6, -2.5, -19.6, 0.2);
-    tailGrad.addColorStop(0, '#ff4444');
-    tailGrad.addColorStop(0.5, '#ff1a1a');
-    tailGrad.addColorStop(1, '#cc0000');
-    ctx.fillStyle = tailGrad;
-    ctx.beginPath();
-    ctx.roundRect(-19.6, -2.5, 1.8, 2.5, 0.4);
-    ctx.fill();
-
-    // Tail light glow
     ctx.save();
+    // Headlight housing
+    ctx.fillStyle = 'rgba(255, 250, 230, 0.9)';
     ctx.shadowBlur = 6;
-    ctx.shadowColor = 'rgba(255, 40, 40, 0.8)';
-    ctx.fillStyle = 'rgba(255, 60, 60, 0.4)';
+    ctx.shadowColor = 'rgba(255, 240, 180, 0.8)';
     ctx.beginPath();
-    ctx.roundRect(-19.4, -2.2, 1.4, 1.9, 0.3);
+    ctx.ellipse(18.5, 1.5, 1.2, 0.8, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Secondary headlight strip
+    ctx.fillStyle = 'rgba(255, 245, 200, 0.7)';
+    ctx.beginPath();
+    ctx.ellipse(18, 3.5, 0.8, 0.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Headlight beam hint
+    ctx.shadowBlur = 0;
+    const beamGrad = ctx.createRadialGradient(19.5, 2, 0, 19.5, 2, 5);
+    beamGrad.addColorStop(0, 'rgba(255, 250, 200, 0.25)');
+    beamGrad.addColorStop(1, 'rgba(255, 240, 150, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.ellipse(21, 2, 4, 3, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // ââ Flux vents at rear: blue-white glow ââ
-    const hot = input.thrust && G.fuel > 0 ? 1.0 : 0.5;
     ctx.save();
-    ctx.shadowBlur = 12 * hot;
-    ctx.shadowColor = `rgba(140, 220, 255, ${hot})`;
-
-    // Upper vent
-    const ventGrad1 = ctx.createLinearGradient(-19.2, 0.4, -16, 0.4);
-    ventGrad1.addColorStop(0, `rgba(200, 240, 255, ${hot})`);
-    ventGrad1.addColorStop(0.5, `rgba(140, 210, 255, ${hot * 0.8})`);
-    ventGrad1.addColorStop(1, `rgba(80, 160, 255, ${hot * 0.3})`);
-    ctx.fillStyle = ventGrad1;
+    ctx.shadowBlur = 5;
+    ctx.shadowColor = 'rgba(255, 50, 30, 0.7)';
+    ctx.fillStyle = 'rgba(255, 60, 40, 0.9)';
     ctx.beginPath();
-    ctx.roundRect(-19.2, 0.4, 3.2, 1.3, 0.3);
+    ctx.ellipse(-19, -1.5, 1.0, 1.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Lower vent
-    const ventGrad2 = ctx.createLinearGradient(-19.2, 2.2, -16, 2.2);
-    ventGrad2.addColorStop(0, `rgba(200, 240, 255, ${hot})`);
-    ventGrad2.addColorStop(0.5, `rgba(140, 210, 255, ${hot * 0.8})`);
-    ventGrad2.addColorStop(1, `rgba(80, 160, 255, ${hot * 0.3})`);
-    ctx.fillStyle = ventGrad2;
+    // Tail light strip
+    ctx.fillStyle = 'rgba(255, 40, 20, 0.7)';
     ctx.beginPath();
-    ctx.roundRect(-19.2, 2.2, 3.2, 1.3, 0.3);
+    ctx.ellipse(-19.2, 1.5, 0.7, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Brake light glow
+    ctx.shadowBlur = 0;
+    const tailGlow = ctx.createRadialGradient(-19.5, 0, 0, -19.5, 0, 4);
+    tailGlow.addColorStop(0, 'rgba(255, 50, 30, 0.2)');
+    tailGlow.addColorStop(1, 'rgba(255, 30, 10, 0)');
+    ctx.fillStyle = tailGlow;
+    ctx.beginPath();
+    ctx.ellipse(-21, 0, 3, 4, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // ââ Small white TAXI roof sign ââ
-    const signGrad = ctx.createLinearGradient(-6, -11.2, -6, -8.4);
-    signGrad.addColorStop(0, '#ffffff');
-    signGrad.addColorStop(0.5, '#f0f2f4');
-    signGrad.addColorStop(1, '#d8dce0');
-    ctx.fillStyle = signGrad;
+    ctx.save();
+    const tcGlow = ctx.createRadialGradient(-16, -4, 0, -16, -4, 3);
+    tcGlow.addColorStop(0, 'rgba(255, 180, 50, 0.5)');
+    tcGlow.addColorStop(0.6, 'rgba(255, 140, 30, 0.2)');
+    tcGlow.addColorStop(1, 'rgba(255, 100, 20, 0)');
+    ctx.fillStyle = tcGlow;
     ctx.beginPath();
-    ctx.roundRect(-6, -11.2, 9, 2.8, 0.6);
+    ctx.ellipse(-16, -4, 3, 2, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Sign border
-    ctx.strokeStyle = 'rgba(100, 110, 120, 0.5)';
-    ctx.lineWidth = 0.3;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(220, 230, 245, 0.5)';
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
-    ctx.roundRect(-6, -11.2, 9, 2.8, 0.6);
+    ctx.moveTo(-17, 2);
+    ctx.lineTo(16, 2);
     ctx.stroke();
+    ctx.restore();
 
-    ctx.fillStyle = '#111';
-    ctx.font = 'bold 2.4px monospace';
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowBlur = 4;
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.6)';
+    ctx.beginPath();
+    ctx.roundRect(-5, -11.5, 10, 3, 1);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#222';
+    ctx.font = 'bold 2.2px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('TAXI', -1.5, -9.8);
+    ctx.fillText('TAXI', 0, -10);
+    ctx.restore();
 
     ctx.restore();
 }
 
-
-// ============================================================
-// TASK B: Methane fuelling station decoration
-// ============================================================
+// TASK B1: Ice theme (glacier cavern)
 
 function drawMethaneStation(ctx, p, t) {
     const pw = p.w || 110;
@@ -2030,7 +2218,7 @@ function drawMethaneStation(ctx, p, t) {
     // ââ "LCH4" marking ââ
     ctx.save();
     ctx.fillStyle = 'rgba(30, 60, 120, 0.7)';
-    ctx.font = 'bold 3.5px monospace';
+    ctx.font = 'bold 2.6px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('LCH4', tankX, tankTopY + tankH * 0.35);
@@ -2282,7 +2470,7 @@ function themeTime() { return G.gameTime || 0; }
 // deterministic pseudo-random in 0..1 (no flicker)
 function dRand(i, salt) { const v = Math.sin(i * 127.1 + (salt || 0) * 311.7) * 43758.5453; return v - Math.floor(v); }
 
-const NEW_OBSTACLES = ['tesla', 'ewall', 'car', 'water', 'crab', 'gull', 'current', 'kelp', 'fish', 'swinglog', 'bird', 'lava', 'fireball'];
+const NEW_OBSTACLES = ['tesla', 'ewall', 'car', 'water', 'crab', 'gull', 'current', 'kelp', 'fish', 'swinglog', 'bird', 'lava', 'fireball', 'icicle', 'crane'];
 
 function initThemeObstacle(o, k) {
     o.offset = o.offset || 0;
@@ -2291,6 +2479,8 @@ function initThemeObstacle(o, k) {
     if (o.type === 'kelp') { o.speed = (o.speed || 1.1); }
     if (o.type === 'lava') { o.y0 = o.y; }
     if (o.type === 'fireball') { o.active = false; o.cx = o.x; o.cy = o.y; }
+    if (o.type === 'icicle') initIcicle(o, k);
+    if (o.type === 'crane') initCrane(o, k);
 }
 
 /* ---------- electricity (P40 draft, fixed: warning now comes BEFORE the arc, deterministic jitter) ---------- */
@@ -2663,18 +2853,555 @@ function updateThemeObstacle(o, dt, t) {
     else if (o.type === 'car' || o.type === 'crab' || o.type === 'gull') updateCityBeach(o, dt, t);
     else if (o.type === 'kelp' || o.type === 'fish' || o.type === 'swinglog' || o.type === 'bird') updateSeaForest(o, dt, t);
     else if (o.type === 'lava' || o.type === 'fireball') updateVolcano(o, dt, t);
+    else if (o.type === 'icicle') updateIcicle(o, dt, t);
+    else if (o.type === 'crane') updateCrane(o, dt, t);
 }
 function checkThemeObstacle(o, t) {
     if (o.type === 'tesla' || o.type === 'ewall') checkElectric(o, t);
     else if (o.type === 'car' || o.type === 'water' || o.type === 'crab' || o.type === 'gull') checkCityBeach(o, t);
     else if (o.type === 'kelp' || o.type === 'fish' || o.type === 'swinglog' || o.type === 'bird') checkSeaForest(o, t);
     else if (o.type === 'lava' || o.type === 'fireball') checkVolcano(o, t);
+    else if (o.type === 'icicle') checkIcicle(o, t);
+    else if (o.type === 'crane') checkCrane(o, t);
 }
+function drawIceBackground(ctx, t) {
+    // Deep blue gradient background
+    vGrad(ctx, [
+        [0, '#0a1628'],
+        [0.3, '#0f2240'],
+        [0.6, '#132d52'],
+        [0.85, '#0e2040'],
+        [1, '#081420']
+    ]);
+    ctx.fillRect(0, 0, 960, 540);
+
+    // Icy ceiling with stalactite shapes
+    ctx.save();
+    const ceilGrad = ctx.createLinearGradient(0, 0, 0, 80);
+    ceilGrad.addColorStop(0, '#1a3a5c');
+    ceilGrad.addColorStop(0.5, '#1e4468');
+    ceilGrad.addColorStop(1, '#0f2240');
+    ctx.fillStyle = ceilGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(960, 0);
+    ctx.lineTo(960, 40);
+    // Irregular ceiling edge
+    for (let x = 960; x >= 0; x -= 40) {
+        const bump = dRand(x, 77) * 25 + 15;
+        ctx.lineTo(x, bump);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Hanging icicles (decorative, non-obstacle)
+    ctx.fillStyle = 'rgba(160, 220, 255, 0.4)';
+    for (let i = 0; i < 18; i++) {
+        const ix = dRand(i, 88) * 940 + 10;
+        const iy = dRand(i, 99) * 20 + 20;
+        const iLen = dRand(i, 111) * 30 + 10;
+        const iW = dRand(i, 122) * 3 + 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ix - iW, iy);
+        ctx.lineTo(ix, iy + iLen);
+        ctx.lineTo(ix + iW, iy);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.restore();
+
+    // Frosted walls (left and right edges)
+    ctx.save();
+    // Left wall frost
+    const lWall = ctx.createLinearGradient(0, 0, 60, 0);
+    lWall.addColorStop(0, 'rgba(140, 200, 240, 0.15)');
+    lWall.addColorStop(1, 'rgba(100, 170, 220, 0)');
+    ctx.fillStyle = lWall;
+    ctx.fillRect(0, 0, 60, 540);
+
+    // Right wall frost
+    const rWall = ctx.createLinearGradient(960, 0, 900, 0);
+    rWall.addColorStop(0, 'rgba(140, 200, 240, 0.15)');
+    rWall.addColorStop(1, 'rgba(100, 170, 220, 0)');
+    ctx.fillStyle = rWall;
+    ctx.fillRect(900, 0, 60, 540);
+    ctx.restore();
+
+    // Cold light rays from above
+    ctx.save();
+    ctx.globalAlpha = 0.08;
+    for (let i = 0; i < 5; i++) {
+        const rx = dRand(i, 200) * 800 + 80;
+        const rw = dRand(i, 210) * 40 + 20;
+        const rayGrad = ctx.createLinearGradient(rx, 0, rx, 400);
+        rayGrad.addColorStop(0, 'rgba(180, 230, 255, 1)');
+        rayGrad.addColorStop(1, 'rgba(100, 180, 255, 0)');
+        ctx.fillStyle = rayGrad;
+        ctx.beginPath();
+        ctx.moveTo(rx - rw / 2, 0);
+        ctx.lineTo(rx + rw / 2, 0);
+        ctx.lineTo(rx + rw * 0.8, 400);
+        ctx.lineTo(rx - rw * 0.8, 400);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // Subtle snowflake particles
+    ctx.save();
+    ctx.fillStyle = 'rgba(200, 230, 255, 0.3)';
+    for (let i = 0; i < 30; i++) {
+        const sx = (dRand(i, 300) * 960 + t * 15 * (0.5 + dRand(i, 310) * 0.5)) % 960;
+        const sy = (dRand(i, 320) * 540 + t * 20 * (0.3 + dRand(i, 330) * 0.7)) % 540;
+        const sr = dRand(i, 340) * 1.5 + 0.5;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+function drawIceSolid(ctx, s) {
+    // Glacier ice block
+    const grad = ctx.createLinearGradient(s.x, s.y, s.x, s.y + s.h);
+    grad.addColorStop(0, 'rgba(180, 230, 255, 0.85)');
+    grad.addColorStop(0.3, 'rgba(120, 200, 240, 0.75)');
+    grad.addColorStop(0.7, 'rgba(60, 150, 210, 0.7)');
+    grad.addColorStop(1, 'rgba(30, 100, 170, 0.65)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(s.x, s.y, s.w, s.h);
+
+    // Ice surface highlight
+    ctx.fillStyle = 'rgba(220, 245, 255, 0.4)';
+    ctx.fillRect(s.x + 2, s.y + 1, s.w - 4, Math.min(4, s.h * 0.15));
+
+    // Crack lines
+    ctx.strokeStyle = 'rgba(200, 235, 255, 0.3)';
+    ctx.lineWidth = 0.8;
+    const seed = Math.floor(s.x * 7 + s.y * 13);
+    for (let i = 0; i < 3; i++) {
+        const cx = s.x + dRand(seed + i, 400) * s.w;
+        const cy = s.y + dRand(seed + i, 410) * s.h;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + (dRand(seed + i, 420) - 0.5) * 20, cy + dRand(seed + i, 430) * 15);
+        ctx.stroke();
+    }
+
+    // Edge glow
+    ctx.strokeStyle = 'rgba(150, 220, 255, 0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(s.x, s.y, s.w, s.h);
+}
+
+function initIcicle(o, k) {
+    o.state = 'hang';       // hang, warn, fall, shatter, respawn
+    o.timer = 0;
+    o.vy = 0;
+    o.shakeX = 0;
+    o.shards = [];
+    o.phase = o.offset || 0;
+}
+
+function updateIcicle(o, dt, t) {
+    // rev 6: deterministic cycle from level time: hang -> warn (shake) -> fall -> shatter -> hang
+    const P = o.period || 5;
+    const warn = 0.8, fall = 1.0, shatter = 0.5;
+    const ph = (((t + (o.offset || 0)) % P) + P) % P;
+    const hangEnd = P - warn - fall - shatter;
+    o.shakeX = 0;
+    if (ph < hangEnd) { o.state = 'hang'; o.fallY = o.y; }
+    else if (ph < hangEnd + warn) { o.state = 'warn'; o.fallY = o.y; o.shakeX = Math.sin(ph * 55) * 1.8; }
+    else if (ph < hangEnd + warn + fall) {
+        o.state = 'fall';
+        const ft = ph - hangEnd - warn;
+        o.fallY = o.y + 0.5 * 900 * ft * ft;
+        if (o.fallY + o.len >= 510) o.state = 'shatter';
+    } else { o.state = 'shatter'; o.fallY = 510 - o.len; }
+}
+function checkIcicle(o, t) {
+    if (o.state !== 'fall') return;
+    const iy = o.fallY === undefined ? o.y : o.fallY;
+    const rect = { x: o.x - 4.5, y: iy, w: 9, h: o.len };
+    if (overlap(taxiBox(taxi), rect)) crash('HIT BY ICICLE');
+}
+function drawIcicle(ctx, o, t) {
+    const cycleTime = o.period || 3.0;
+    const localT = ((t + o.phase) % cycleTime);
+
+    if (o.state === 'hang' || o.state === 'warn') {
+        const sx = o.shakeX || 0;
+        const baseY = o.y;
+
+        // Icicle body
+        const grad = ctx.createLinearGradient(o.x + sx, baseY, o.x + sx, baseY + o.len);
+        grad.addColorStop(0, 'rgba(180, 230, 255, 0.9)');
+        grad.addColorStop(0.5, 'rgba(120, 200, 250, 0.8)');
+        grad.addColorStop(1, 'rgba(80, 170, 230, 0.6)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(o.x + sx - 5, baseY);
+        ctx.lineTo(o.x + sx, baseY + o.len);
+        ctx.lineTo(o.x + sx + 5, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Highlight edge
+        ctx.strokeStyle = 'rgba(220, 245, 255, 0.6)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(o.x + sx - 3, baseY + 2);
+        ctx.lineTo(o.x + sx, baseY + o.len - 2);
+        ctx.stroke();
+
+        // Warning indicator: red flash/cracks
+        if (o.state === 'warn') {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 100, 80, 0.8)';
+            ctx.lineWidth = 1.5;
+            // Crack lines
+            ctx.beginPath();
+            ctx.moveTo(o.x + sx - 2, baseY + o.len * 0.3);
+            ctx.lineTo(o.x + sx + 1, baseY + o.len * 0.5);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(o.x + sx + 2, baseY + o.len * 0.4);
+            ctx.lineTo(o.x + sx - 1, baseY + o.len * 0.6);
+            ctx.stroke();
+
+            // Warning glow
+            const wGlow = ctx.createRadialGradient(o.x + sx, baseY + o.len * 0.5, 0, o.x + sx, baseY + o.len * 0.5, 12);
+            wGlow.addColorStop(0, 'rgba(255, 80, 50, 0.3)');
+            wGlow.addColorStop(1, 'rgba(255, 50, 30, 0)');
+            ctx.fillStyle = wGlow;
+            ctx.beginPath();
+            ctx.arc(o.x + sx, baseY + o.len * 0.5, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // Attachment point at ceiling
+        ctx.fillStyle = 'rgba(160, 210, 240, 0.7)';
+        ctx.beginPath();
+        ctx.arc(o.x + sx, baseY, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+    } else if (o.state === 'fall') {
+        const iy = o.fallY || o.y;
+
+        // Falling icicle
+        const grad = ctx.createLinearGradient(o.x, iy, o.x, iy + o.len);
+        grad.addColorStop(0, 'rgba(180, 230, 255, 0.9)');
+        grad.addColorStop(1, 'rgba(80, 170, 230, 0.7)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(o.x - 5, iy);
+        ctx.lineTo(o.x, iy + o.len);
+        ctx.lineTo(o.x + 5, iy);
+        ctx.closePath();
+        ctx.fill();
+
+        // Motion blur trail
+        ctx.fillStyle = 'rgba(150, 210, 255, 0.2)';
+        ctx.beginPath();
+        ctx.moveTo(o.x - 3, iy - 15);
+        ctx.lineTo(o.x, iy);
+        ctx.lineTo(o.x + 3, iy - 15);
+        ctx.closePath();
+        ctx.fill();
+
+    } else if (o.state === 'shatter') {
+        ctx.fillStyle = 'rgba(190, 235, 255, 0.75)';
+        for (let i = 0; i < 5; i++) { const sx = o.x - 12 + i * 6; ctx.beginPath(); ctx.moveTo(sx, 508); ctx.lineTo(sx + 3, 503 - (i % 2) * 3); ctx.lineTo(sx + 5, 509); ctx.closePath(); ctx.fill(); }
+        // Shards
+        ctx.fillStyle = 'rgba(180, 230, 255, 0.7)';
+        for (const sh of (o.shards || [])) {
+            ctx.beginPath();
+            ctx.moveTo(sh.x, sh.y);
+            ctx.lineTo(sh.x + 3, sh.y - 2);
+            ctx.lineTo(sh.x + 1, sh.y + 3);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
+}
+
+// TASK B2: Shipyard theme (orbital shipyard / asteroid mine)
+
+function drawShipyardBackground(ctx, t) {
+    // Dark space background
+    vGrad(ctx, [
+        [0, '#050510'],
+        [0.4, '#0a0a1a'],
+        [0.7, '#080815'],
+        [1, '#030308']
+    ]);
+    ctx.fillRect(0, 0, 960, 540);
+
+    // Starfield
+    drawStars(ctx, 80, t, 500, 'rgba(200, 210, 255, 0.6)');
+
+    // Distant planet (upper right)
+    ctx.save();
+    const px = 780, py = 80, pr = 60;
+    const planetGrad = ctx.createRadialGradient(px - 15, py - 15, 0, px, py, pr);
+    planetGrad.addColorStop(0, 'rgba(180, 120, 80, 0.6)');
+    planetGrad.addColorStop(0.5, 'rgba(140, 80, 50, 0.5)');
+    planetGrad.addColorStop(0.8, 'rgba(80, 40, 30, 0.4)');
+    planetGrad.addColorStop(1, 'rgba(40, 20, 15, 0.2)');
+    ctx.fillStyle = planetGrad;
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Planet atmosphere ring
+    ctx.strokeStyle = 'rgba(200, 150, 100, 0.15)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(px, py, pr + 8, pr * 0.3, 0.3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Girder/scaffold silhouettes (background structures)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(40, 50, 70, 0.6)';
+    ctx.lineWidth = 3;
+
+    // Vertical girders
+    for (let i = 0; i < 6; i++) {
+        const gx = dRand(i, 600) * 900 + 30;
+        const gTop = dRand(i, 610) * 100;
+        const gBot = gTop + dRand(i, 620) * 300 + 100;
+        ctx.beginPath();
+        ctx.moveTo(gx, gTop);
+        ctx.lineTo(gx, gBot);
+        ctx.stroke();
+
+        // Cross braces
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(35, 45, 60, 0.5)';
+        const segments = 3 + Math.floor(dRand(i, 630) * 3);
+        for (let j = 0; j < segments; j++) {
+            const sy = gTop + (gBot - gTop) * (j / segments);
+            const ey = gTop + (gBot - gTop) * ((j + 1) / segments);
+            ctx.beginPath();
+            ctx.moveTo(gx - 15, sy);
+            ctx.lineTo(gx + 15, ey);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(gx + 15, sy);
+            ctx.lineTo(gx - 15, ey);
+            ctx.stroke();
+        }
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(40, 50, 70, 0.6)';
+    }
+
+    // Horizontal beams
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(30, 40, 55, 0.5)';
+    for (let i = 0; i < 4; i++) {
+        const by = dRand(i, 640) * 400 + 50;
+        const bx1 = dRand(i, 650) * 200;
+        const bx2 = bx1 + dRand(i, 660) * 400 + 200;
+        ctx.beginPath();
+        ctx.moveTo(bx1, by);
+        ctx.lineTo(bx2, by);
+        ctx.stroke();
+    }
+    ctx.restore();
+
+    // Ambient nebula glow
+    ctx.save();
+    const nebula = ctx.createRadialGradient(200, 400, 0, 200, 400, 200);
+    nebula.addColorStop(0, 'rgba(60, 30, 80, 0.08)');
+    nebula.addColorStop(1, 'rgba(30, 15, 50, 0)');
+    ctx.fillStyle = nebula;
+    ctx.beginPath();
+    ctx.arc(200, 400, 200, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
+
+function drawShipyardSolid(ctx, s) {
+    // Metal gantry platform
+    const grad = ctx.createLinearGradient(s.x, s.y, s.x, s.y + s.h);
+    grad.addColorStop(0, '#4a5060');
+    grad.addColorStop(0.2, '#3a4050');
+    grad.addColorStop(0.5, '#2a303a');
+    grad.addColorStop(0.8, '#222830');
+    grad.addColorStop(1, '#1a1e25');
+    ctx.fillStyle = grad;
+    ctx.fillRect(s.x, s.y, s.w, s.h);
+
+    // Top edge highlight
+    ctx.fillStyle = 'rgba(100, 120, 150, 0.5)';
+    ctx.fillRect(s.x, s.y, s.w, 2);
+
+    // Hazard stripes on edges
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(s.x, s.y, s.w, s.h);
+    ctx.clip();
+
+    const stripeW = 8;
+    ctx.fillStyle = 'rgba(200, 160, 30, 0.4)';
+    for (let sx = s.x; sx < s.x + s.w; sx += stripeW * 2) {
+        ctx.beginPath();
+        ctx.moveTo(sx, s.y);
+        ctx.lineTo(sx + stripeW, s.y);
+        ctx.lineTo(sx + stripeW - 4, s.y + s.h);
+        ctx.lineTo(sx - 4, s.y + s.h);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    ctx.restore();
+
+    // Rivets along edges
+    ctx.fillStyle = 'rgba(140, 150, 170, 0.7)';
+    const rivetSpacing = 12;
+    for (let rx = s.x + 6; rx < s.x + s.w - 4; rx += rivetSpacing) {
+        ctx.beginPath();
+        ctx.arc(rx, s.y + 4, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        if (s.h > 10) {
+            ctx.beginPath();
+            ctx.arc(rx, s.y + s.h - 4, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    // Border
+    ctx.strokeStyle = 'rgba(80, 100, 130, 0.6)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(s.x, s.y, s.w, s.h);
+}
+
+function initCrane(o, k) {
+    o.speed = (o.speed || 55) * (k || 1);
+    o.offset = o.offset || 0;
+}
+function cranePose(o, t) {
+    // ping-pong along the rail, triangle wave
+    const range = o.x2 - o.x;
+    const period = Math.max(1, 2 * range / (o.speed || 55));
+    const u = ((((t + (o.offset || 0)) % period) + period) % period) / period;
+    const tri = u < 0.5 ? u * 2 : 2 - u * 2;
+    const trolleyX = o.x + range * tri;
+    const swing = Math.sin(t * 1.7 + (o.offset || 0)) * 0.10;
+    const contX = trolleyX + Math.sin(swing) * o.len;
+    const contY = o.y + Math.cos(swing) * o.len;
+    return { trolleyX, contX, contY };
+}
+function updateCrane(o, dt, t) { o.pose = cranePose(o, t); }
+function checkCrane(o, t) {
+    const p = cranePose(o, t);
+    if (segHitsTaxi(p.trolleyX, o.y, p.contX, p.contY, 2)) { crash('HIT CRANE'); return; }
+    if (overlap(taxiBox(taxi), { x: p.contX - o.w / 2, y: p.contY, w: o.w, h: o.h })) crash('HIT CRANE');
+}
+function drawCrane(ctx, o, t) {
+    const range = o.x2 - o.x;
+    const pose = cranePose(o, t);
+    const trolleyX = pose.trolleyX;
+    const cableEndY = pose.contY;
+
+    // Rail (top beam)
+    ctx.save();
+    ctx.strokeStyle = '#5a6070';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(o.x - 10, o.y);
+    ctx.lineTo(o.x2 + 10, o.y);
+    ctx.stroke();
+
+    // Rail detail
+    ctx.strokeStyle = 'rgba(100, 120, 150, 0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(o.x - 10, o.y - 2);
+    ctx.lineTo(o.x2 + 10, o.y - 2);
+    ctx.stroke();
+
+    // Rail supports
+    ctx.strokeStyle = '#4a5060';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(o.x - 10, o.y);
+    ctx.lineTo(o.x - 10, o.y - 20);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(o.x2 + 10, o.y);
+    ctx.lineTo(o.x2 + 10, o.y - 20);
+    ctx.stroke();
+
+    // Trolley
+    ctx.fillStyle = '#6a7080';
+    ctx.beginPath();
+    ctx.roundRect(trolleyX - 8, o.y - 4, 16, 8, 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(140, 160, 190, 0.6)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.roundRect(trolleyX - 8, o.y - 4, 16, 8, 2);
+    ctx.stroke();
+
+    // Trolley wheels
+    ctx.fillStyle = '#8a9099';
+    ctx.beginPath();
+    ctx.arc(trolleyX - 5, o.y - 4, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(trolleyX + 5, o.y - 4, 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cable
+    const contX = pose.contX;
+    ctx.strokeStyle = 'rgba(160, 170, 190, 0.8)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(trolleyX, o.y + 4);
+    ctx.lineTo(contX, cableEndY);
+    ctx.stroke();
+
+    // Container
+    const contGrad = ctx.createLinearGradient(contX - o.w / 2, cableEndY, contX - o.w / 2, cableEndY + o.h);
+    contGrad.addColorStop(0, '#7a4030');
+    contGrad.addColorStop(0.3, '#5a3025');
+    contGrad.addColorStop(1, '#3a2018');
+    ctx.fillStyle = contGrad;
+    ctx.fillRect(contX - o.w / 2, cableEndY, o.w, o.h);
+
+    // Container corrugation lines
+    ctx.strokeStyle = 'rgba(100, 60, 40, 0.5)';
+    ctx.lineWidth = 0.8;
+    for (let lx = contX - o.w / 2 + 4; lx < contX + o.w / 2 - 2; lx += 5) {
+        ctx.beginPath();
+        ctx.moveTo(lx, cableEndY + 2);
+        ctx.lineTo(lx, cableEndY + o.h - 2);
+        ctx.stroke();
+    }
+
+    // Container edge highlight
+    ctx.strokeStyle = 'rgba(180, 140, 100, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(contX - o.w / 2, cableEndY, o.w, o.h);
+
+    // Container label/marking
+    ctx.fillStyle = 'rgba(200, 180, 50, 0.5)';
+    ctx.fillRect(contX - 6, cableEndY + o.h / 2 - 2, 12, 4);
+
+    ctx.restore();
+}
+
 function drawThemeObstacle(ctx, o, t) {
     if (o.type === 'tesla' || o.type === 'ewall') drawElectric(ctx, o, t);
     else if (o.type === 'car' || o.type === 'water' || o.type === 'crab' || o.type === 'gull') drawCityBeach(ctx, o, t);
     else if (o.type === 'current' || o.type === 'kelp' || o.type === 'fish' || o.type === 'swinglog' || o.type === 'bird') drawSeaForest(ctx, o, t);
     else if (o.type === 'lava' || o.type === 'fireball') drawVolcano(ctx, o, t);
+    else if (o.type === 'icicle') drawIcicle(ctx, o, t);
+    else if (o.type === 'crane') drawCrane(ctx, o, t);
 }
 
 /* ---------- backgrounds (P40 draft, reworked for contrast and detail) ---------- */
@@ -2697,6 +3424,8 @@ function vGrad(ctx, stops) {
 function drawThemeBackground(ctx, theme, t) {
     const w = WORLD.w, h = WORLD.h;
     ctx.save();
+    if (theme === 'ice') { drawIceBackground(ctx, t); ctx.restore(); return; }
+    if (theme === 'shipyard') { drawShipyardBackground(ctx, t); ctx.restore(); return; }
     if (theme === 'lasers') {
         vGrad(ctx, [[0, '#12000a'], [1, '#2a0014']]);
         ctx.strokeStyle = 'rgba(255, 40, 80, 0.13)'; ctx.lineWidth = 1;
@@ -2801,6 +3530,8 @@ function drawThemeBackground(ctx, theme, t) {
 function drawThemedSolid(ctx, s, theme) {
     const { x, y, w, h } = s;
     ctx.save();
+    if (theme === 'ice') { drawIceSolid(ctx, s); ctx.restore(); return; }
+    if (theme === 'shipyard') { drawShipyardSolid(ctx, s); ctx.restore(); return; }
     if (theme === 'city') {
         const g = ctx.createLinearGradient(x, 0, x + w, 0);
         g.addColorStop(0, '#1d2a3a'); g.addColorStop(0.5, '#2c3e50'); g.addColorStop(1, '#18222e');
@@ -3001,8 +3732,7 @@ function render() {
         // Fuel Pad
         if (currentLevel.fuelPad) { drawMethaneStation(ctx, currentLevel.fuelPad, themeTime()); drawThemedPad(ctx, currentLevel.fuelPad, themeOf(), 'FUEL'); }
 
-        // Wormhole exit
-        if (currentLevel.worm) drawWormhole(ctx, currentLevel.worm, performance.now());
+        // rev 6: exit strip drawn later, above the HUD header edge
 
         // Theme obstacles that sit behind everything else (water, lava, currents)
         currentLevel.obstacles.forEach(obs => { if (obs.type === 'water' || obs.type === 'lava' || obs.type === 'current') drawThemeObstacle(ctx, obs, themeTime()); });
@@ -3124,7 +3854,7 @@ function render() {
     if (!inPlay) { ctx.fillStyle = 'rgba(0, 2, 10, 0.82)'; ctx.fillRect(0, 0, cw, ch); }
     
     // HUD: compact header bar + top-left fare meter (rev 3)
-    if (['playing', 'paused', 'crashed', 'calibrating', 'levelcomplete'].includes(G.state)) { drawHeader(ctx, cw, ch); drawRequestLabel(ctx, cw, ch); }
+    if (['playing', 'paused', 'crashed', 'calibrating', 'levelcomplete'].includes(G.state)) { drawHeader(ctx, cw, ch); drawExitStripScreen(ctx); drawRequestLabel(ctx, cw, ch); }
 
     // Controls
     if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state)) {
@@ -3155,9 +3885,9 @@ function render() {
         ctx.save();
         ctx.translate(offsetX, offsetY); ctx.scale(scale, scale);
         ctx.font = '40px monospace'; ctx.fillStyle = '#fff'; ctx.fillText('LEVEL SELECT', WORLD.w/2, 70);
-        const cols = 6, btnW = 130, btnH = 70, pad = 20;
+        const cols = 7, btnW = 112, btnH = 70, pad = 14;
         const startX = (WORLD.w - (cols * (btnW + pad))) / 2, startY = 100;
-        for(let i=0; i<12; i++) {
+        for(let i=0; i<LEVELS.length; i++) {
             const r = Math.floor(i/cols), c = i % cols;
             const bx = startX + c * (btnW + pad), by = startY + r * (btnH + pad);
             const locked = i >= G.progress;
@@ -3329,8 +4059,9 @@ function drawRequestLabel(ctx, cw, ch) {
     const wm = currentLevel && currentLevel.worm;
     const px = cw < 860 ? 2 : 2.5;
     const wpx = pixelTextWidth(txt, px);
-    const ringRight = wm ? offsetX + (wm.x + wm.outer + 10) * scale : cw / 2 + 60;
-    const top = Math.max(TUNING.headerHeight + 4, offsetY + 6 * scale);
+    const ringRight = offsetX + (exitGap().r + 12) * scale;
+    // rev 6: sit the label just below the top boundary line so it never covers the exit strip
+    const top = Math.max(TUNING.headerHeight + 4, offsetY + (exitLineY() + 12) * scale);
     const x = Math.min(ringRight, cw - wpx - 70);
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
