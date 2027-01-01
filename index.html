@@ -14,6 +14,51 @@
 <script>
 "use strict";
 
+/* ============================================================================
+   TUNING - every gameplay number lives here. Change a value, reload, play.
+   Per-level table, one row per level:
+     gravity        downward pull (px/s^2)
+     thrust         upward push while THRUST is held (px/s^2)
+     tilt           tilt sensitivity: degrees of tilt for full steering
+     burn           fuel burned per second of thrust
+     tank           fuel tank size
+     fuelPrice      cash per fuel unit when refuelling on the fuel pad
+     fareStart      fare value at the moment the fare is picked up
+     fareDecay      cash lost per second while the fare is aboard
+     fareFloor      lowest fraction of fareStart a delivery still pays (0.15 = 15%)
+     clock          par time for the level in seconds (shown on the HUD clock)
+     padW           numbered pad width
+     fuelPadW       fuel pad width
+     wormOpen       wormhole opening diameter as a multiple of the taxi width
+     obstacleSpeed  multiplier on moving platforms, rotors, asteroids; lasers cycle faster
+   ========================================================================== */
+const TUNING = {
+    taxiWidth: 42,
+    wormRim: 7,              // thickness of the wormhole rim
+    refuelRate: 22,          // fuel units per second while parked on the fuel pad
+    safeLandVy: 75,          // max downward speed for a safe landing
+    safeLandVx: 50,          // max sideways speed for a safe landing
+    calibSeconds: 3,         // "Hold the phone level" countdown
+    statsLongPressMs: 800,   // long-press on the level label shows playtest stats
+    levels: [
+        // lvl  gravity thrust tilt burn tank fuelPrice fareStart fareDecay fareFloor clock padW fuelPadW wormOpen obstacleSpeed
+        { level: 1,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 150, fareDecay: 3.0, fareFloor: 0.15, clock: 60,  padW: 110, fuelPadW: 90, wormOpen: 3.00, obstacleSpeed: 1.0 },
+        { level: 2,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 150, fareDecay: 3.0, fareFloor: 0.15, clock: 70,  padW: 110, fuelPadW: 90, wormOpen: 2.85, obstacleSpeed: 1.0 },
+        { level: 3,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 100, padW: 110, fuelPadW: 90, wormOpen: 2.69, obstacleSpeed: 1.0 },
+        { level: 4,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, wormOpen: 2.54, obstacleSpeed: 1.0 },
+        { level: 5,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, wormOpen: 2.38, obstacleSpeed: 1.0 },
+        { level: 6,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, wormOpen: 2.23, obstacleSpeed: 1.0 },
+        { level: 7,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 2.07, obstacleSpeed: 1.0 },
+        { level: 8,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 1.92, obstacleSpeed: 1.0 },
+        { level: 9,  gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 190, padW: 110, fuelPadW: 90, wormOpen: 1.76, obstacleSpeed: 1.0 },
+        { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, wormOpen: 1.61, obstacleSpeed: 1.0 },
+        { level: 11, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, wormOpen: 1.45, obstacleSpeed: 1.0 },
+        { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 2.8, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0 }
+    ]
+};
+function tune(idx) { return TUNING.levels[Math.max(0, Math.min(TUNING.levels.length - 1, idx === undefined ? G.levelIndex : idx))]; }
+
+
 const WORLD = { w: 960, h: 540 };
 const PHYSICS_STEP = 1 / 120;
 
@@ -52,7 +97,8 @@ const Tilt = {
     compute(rawTilt) {
         let diff = rawTilt - this.neutral;
         if (Math.abs(diff) < this.deadzone) return 0;
-        return Math.max(-1, Math.min(1, diff / this.maxTilt));
+        const mt = (typeof tune === 'function' && G.state !== 'menu') ? tune().tilt : this.maxTilt;
+        return Math.max(-1, Math.min(1, diff / mt));
     },
     feed(beta, gamma, angle) {
         this.available = true;
@@ -73,6 +119,7 @@ let dpr = window.devicePixelRatio || 1, scale = 1, offsetX = 0, offsetY = 0;
 const UI = {
     thrustBtn: { x: 0, y: 0, r: 0, active: false, id: null },
     pauseBtn: { x: 0, y: 0, r: 0, active: false, id: null },
+    gearBtn: { x: 0, y: 0, r: 0, active: false, id: null },
     startBtn: { x: 0, y: 0, w: 200, h: 60 },
     lvlBtn: { x: 0, y: 0, w: 200, h: 60 }
 };
@@ -89,6 +136,9 @@ function resize() {
     UI.thrustBtn.x = cw - UI.thrustBtn.r - 24;
     UI.thrustBtn.y = ch - UI.thrustBtn.r - 20;
     UI.pauseBtn.r = 30; UI.pauseBtn.x = cw - 40; UI.pauseBtn.y = 40;
+    UI.gearBtn.r = UI.thrustBtn.r;
+    UI.gearBtn.x = UI.gearBtn.r + 24;
+    UI.gearBtn.y = ch - UI.gearBtn.r - 20;
 }
 window.addEventListener('resize', resize);
 resize();
@@ -100,10 +150,11 @@ window.addEventListener('keydown', e => {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     input.keys[e.code] = true;
     if (e.code === 'Enter' && G.state === 'menu') startNewGame();
-    if (e.code === 'KeyP' || e.code === 'Escape') {
-        if (G.state === 'playing') G.state = 'paused';
-        else if (G.state === 'paused') G.state = 'playing';
+    if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat) {
+        if (G.state === 'playing') pauseGame();
+        else if (G.state === 'paused') resumeGame();
     }
+    if ((e.code === 'KeyG' || e.code === 'ArrowDown') && !e.repeat && G.state === 'playing') toggleGear();
 });
 window.addEventListener('keyup', e => input.keys[e.code] = false);
 
@@ -129,8 +180,14 @@ canvas.addEventListener('pointerdown', e => {
     initAudio();
     tryFullscreen();
     const cw = window.innerWidth, ch = window.innerHeight;
+    if (G.showStats) { G.showStats = false; return; }
+    if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state) && px < 90 && py < 60) {
+        clearTimeout(G.statsPressTimer);
+        G.statsPressTimer = setTimeout(() => { G.showStats = true; }, TUNING.statsLongPressMs);
+    }
+    if (G.state === 'calibrating') return;
     if (G.state === 'paused') {
-        if (inBox(px, py, cw/2, ch/2 + 20, 150, 50)) { G.state = 'playing'; return; }
+        if (inBox(px, py, cw/2, ch/2 + 20, 150, 50)) { resumeGame(); return; }
         if (inBox(px, py, cw/2, ch/2 + 90, 150, 50)) { goMenu(); return; }
     }
     if (G.state === 'gameover' || G.state === 'victory') { goMenu(); return; }
@@ -149,7 +206,7 @@ canvas.addEventListener('pointerdown', e => {
             const r = Math.floor(i/cols), c = i % cols;
             const bx = startX + c * (btnW + pad), by = startY + r * (btnH + pad);
             if (wp.x > bx && wp.x < bx + btnW && wp.y > by && wp.y < by + btnH) {
-                if (i < G.progress) { G.levelIndex = i; initLevel(i); G.state = 'playing'; Tilt.calibrate(); }
+                if (i < G.progress) { G.levelIndex = i; G.levelStartScore = G.score; G.sameLevelRetry = false; initLevel(i); beginCalibration(); }
                 return;
             }
         }
@@ -158,7 +215,13 @@ canvas.addEventListener('pointerdown', e => {
         const dxP = px - UI.pauseBtn.x, dyP = py - UI.pauseBtn.y;
         if (Math.sqrt(dxP*dxP + dyP*dyP) < UI.pauseBtn.r) {
             UI.pauseBtn.active = true; UI.pauseBtn.id = e.pointerId;
-            if (G.state === 'playing') G.state = 'paused'; else if (G.state === 'paused') G.state = 'playing';
+            if (G.state === 'playing') pauseGame(); else if (G.state === 'paused') resumeGame();
+            return;
+        }
+        const dxG = px - UI.gearBtn.x, dyG = py - UI.gearBtn.y;
+        if (G.state === 'playing' && Math.sqrt(dxG*dxG + dyG*dyG) < UI.gearBtn.r * 1.15) {
+            UI.gearBtn.active = true; UI.gearBtn.id = e.pointerId;
+            toggleGear();
             return;
         }
         const dxT = px - UI.thrustBtn.x, dyT = py - UI.thrustBtn.y;
@@ -179,8 +242,15 @@ canvas.addEventListener('pointermove', e => {
 });
 
 canvas.addEventListener('pointerup', e => {
+    clearTimeout(G.statsPressTimer);
     if (e.pointerId === UI.pauseBtn.id) { UI.pauseBtn.active = false; UI.pauseBtn.id = null; }
     if (e.pointerId === UI.thrustBtn.id) { UI.thrustBtn.active = false; UI.thrustBtn.id = null; }
+    if (e.pointerId === UI.gearBtn.id) { UI.gearBtn.active = false; UI.gearBtn.id = null; }
+});
+canvas.addEventListener('pointercancel', e => {
+    clearTimeout(G.statsPressTimer);
+    if (e.pointerId === UI.thrustBtn.id) { UI.thrustBtn.active = false; UI.thrustBtn.id = null; }
+    if (e.pointerId === UI.gearBtn.id) { UI.gearBtn.active = false; UI.gearBtn.id = null; }
 });
 
 window.addEventListener('deviceorientation', e => {
@@ -190,23 +260,43 @@ window.addEventListener('deviceorientation', e => {
     }
 });
 
+const CALIB_SECONDS = TUNING.calibSeconds;
+function beginCalibration() {
+    G.state = 'calibrating';
+    G.calibLeft = CALIB_SECONDS;
+    G.accumulator = 0;
+    input.thrust = false; UI.thrustBtn.active = false; UI.thrustBtn.id = null;
+}
+function pauseGame() { if (G.state === 'playing') { G.state = 'paused'; input.thrust = false; UI.thrustBtn.active = false; } }
+function resumeGame() { if (G.state === 'paused') beginCalibration(); }
+function tickCalibration(dt) {
+    if (G.state !== 'calibrating') return;
+    G.calibLeft -= dt;
+    if (G.calibLeft <= 0) {
+        G.calibLeft = 0;
+        Tilt.calibrate();          // neutral tilt is taken from the next sensor reading, at the end of the countdown
+        Tilt.current = 0;
+        G.state = 'playing';
+    }
+}
+
 function startNewGame() {
-    G.score = 0; G.lives = 3; G.state = 'playing'; Tilt.calibrate(); initLevel(0);
+    G.score = 0; G.lives = 3; G.levelStartScore = 0; G.sameLevelRetry = false; initLevel(0); beginCalibration();
 }
 
 const LEVELS = [
   { name: "First Flight", quota: 2,
     spawn: {x: 480, y: 120}, exit: {x: 905, y: 30, w: 40, h: 60},
     solids: [{x: 0, y: 510, w: 960, h: 30}],
-    pads: [{id: 1, x: 180, y: 510, w: 70}, {id: 2, x: 560, y: 510, w: 70}, {id: 3, x: 820, y: 510, w: 70}],
-    fuelPad: {x: 360, y: 510}, obstacles: [] },
+    pads: [{id: 1, x: 180, y: 510, w: 110}, {id: 2, x: 560, y: 510, w: 110}, {id: 3, x: 820, y: 510, w: 110}],
+    fuelPad: {x: 360, y: 510, w: 90}, obstacles: [] },
 
   { name: "Pillars", quota: 2,
     spawn: {x: 80, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
     solids: [{x: 0, y: 510, w: 960, h: 30},
              {x: 300, y: 170, w: 40, h: 340}, {x: 620, y: 0, w: 40, h: 340}],
-    pads: [{id: 1, x: 150, y: 510, w: 70}, {id: 2, x: 470, y: 510, w: 70}, {id: 3, x: 820, y: 510, w: 70}],
-    fuelPad: {x: 560, y: 510}, obstacles: [] },
+    pads: [{id: 1, x: 150, y: 510, w: 110}, {id: 2, x: 470, y: 510, w: 110}, {id: 3, x: 820, y: 510, w: 110}],
+    fuelPad: {x: 650, y: 510, w: 90}, obstacles: [] },
 
   { name: "Low Ceilings", quota: 2,
     spawn: {x: 80, y: 250}, exit: {x: 905, y: 420, w: 40, h: 60},
@@ -214,30 +304,30 @@ const LEVELS = [
              {x: 0, y: 0, w: 960, h: 30},
              {x: 250, y: 30, w: 60, h: 250}, {x: 640, y: 230, w: 60, h: 280},
              {x: 420, y: 330, w: 130, h: 20}],
-    pads: [{id: 1, x: 120, y: 510, w: 70}, {id: 2, x: 485, y: 330, w: 70}, {id: 3, x: 840, y: 510, w: 70}],
-    fuelPad: {x: 300, y: 510}, obstacles: [] },
+    pads: [{id: 1, x: 120, y: 510, w: 110}, {id: 2, x: 485, y: 330, w: 110}, {id: 3, x: 840, y: 510, w: 110}],
+    fuelPad: {x: 300, y: 510, w: 90}, obstacles: [] },
 
   { name: "Raised Platforms", quota: 2,
     spawn: {x: 480, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
     solids: [{x: 0, y: 510, w: 960, h: 30},
              {x: 60, y: 380, w: 150, h: 20}, {x: 330, y: 270, w: 150, h: 20}, {x: 640, y: 180, w: 150, h: 20}],
-    pads: [{id: 1, x: 135, y: 380, w: 70}, {id: 2, x: 405, y: 270, w: 70}, {id: 3, x: 715, y: 180, w: 70}, {id: 4, x: 860, y: 510, w: 70}],
-    fuelPad: {x: 480, y: 510}, obstacles: [] },
+    pads: [{id: 1, x: 135, y: 380, w: 110}, {id: 2, x: 405, y: 270, w: 110}, {id: 3, x: 715, y: 180, w: 110}, {id: 4, x: 860, y: 510, w: 110}],
+    fuelPad: {x: 480, y: 510, w: 90}, obstacles: [] },
 
   { name: "Narrow Shafts", quota: 3,
     spawn: {x: 480, y: 60}, exit: {x: 905, y: 30, w: 40, h: 60},
     solids: [{x: 0, y: 510, w: 960, h: 30}, {x: 0, y: 0, w: 960, h: 24},
              {x: 250, y: 24, w: 36, h: 380}, {x: 420, y: 150, w: 36, h: 360},
              {x: 600, y: 24, w: 36, h: 380}, {x: 770, y: 150, w: 36, h: 360}],
-    pads: [{id: 1, x: 120, y: 510, w: 70}, {id: 2, x: 338, y: 510, w: 70}, {id: 3, x: 528, y: 510, w: 70}, {id: 4, x: 690, y: 510, w: 70}],
-    fuelPad: {x: 870, y: 510}, obstacles: [] },
+    pads: [{id: 1, x: 120, y: 510, w: 110}, {id: 2, x: 353, y: 510, w: 110}, {id: 3, x: 528, y: 510, w: 110}, {id: 4, x: 703, y: 510, w: 110}],
+    fuelPad: {x: 870, y: 510, w: 90}, obstacles: [] },
 
   { name: "Moving Platforms", quota: 3,
     spawn: {x: 100, y: 100}, exit: {x: 905, y: 30, w: 40, h: 60},
     solids: [{x: 0, y: 510, w: 960, h: 30},
              {x: 0, y: 400, w: 220, h: 110}, {x: 760, y: 300, w: 200, h: 210}],
-    pads: [{id: 1, x: 110, y: 400, w: 70}, {id: 2, x: 860, y: 300, w: 70}, {id: 3, x: 480, y: 510, w: 70}],
-    fuelPad: {x: 640, y: 510},
+    pads: [{id: 1, x: 110, y: 400, w: 110}, {id: 2, x: 860, y: 300, w: 110}, {id: 3, x: 480, y: 510, w: 110}],
+    fuelPad: {x: 640, y: 510, w: 90},
     obstacles: [{type: 'moving', x: 270, y: 360, w: 120, h: 18, targetX: 600, targetY: 360, speed: 60}] },
 
   { name: "Laser Gates", quota: 3,
@@ -245,8 +335,8 @@ const LEVELS = [
     solids: [{x: 0, y: 510, w: 960, h: 30}, {x: 0, y: 0, w: 960, h: 24},
              {x: 330, y: 24, w: 30, h: 300}, {x: 330, y: 420, w: 30, h: 90},
              {x: 640, y: 120, w: 30, h: 390}],
-    pads: [{id: 1, x: 150, y: 510, w: 70}, {id: 2, x: 500, y: 510, w: 70}, {id: 3, x: 820, y: 510, w: 70}],
-    fuelPad: {x: 740, y: 510},
+    pads: [{id: 1, x: 150, y: 510, w: 110}, {id: 2, x: 500, y: 510, w: 110}, {id: 3, x: 820, y: 510, w: 110}],
+    fuelPad: {x: 262, y: 510, w: 90},
     obstacles: [
       {type: 'laser', x1: 345, y1: 324, x2: 345, y2: 420, period: 3, offset: 0},
       {type: 'laser', x1: 655, y1: 24, x2: 655, y2: 120, period: 3.6, offset: 0.5}] },
@@ -257,8 +347,8 @@ const LEVELS = [
              {x: 300, y: 24, w: 30, h: 200}, {x: 300, y: 330, w: 30, h: 180},
              {x: 640, y: 24, w: 30, h: 180}, {x: 640, y: 310, w: 30, h: 200},
              {x: 760, y: 330, w: 130, h: 20}],
-    pads: [{id: 1, x: 140, y: 510, w: 70}, {id: 2, x: 480, y: 510, w: 70}, {id: 3, x: 825, y: 330, w: 70}],
-    fuelPad: {x: 880, y: 510},
+    pads: [{id: 1, x: 140, y: 510, w: 110}, {id: 2, x: 480, y: 510, w: 110}, {id: 3, x: 825, y: 330, w: 110}],
+    fuelPad: {x: 880, y: 510, w: 90},
     obstacles: [
       {type: 'rotor', cx: 315, cy: 277, len: 60, speed: 1.1},
       {type: 'rotor', cx: 655, cy: 257, len: 60, speed: -1.3}] },
@@ -267,8 +357,8 @@ const LEVELS = [
     spawn: {x: 60, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
     solids: [{x: 0, y: 510, w: 960, h: 30},
              {x: 380, y: 300, w: 200, h: 20}, {x: 0, y: 200, w: 160, h: 20}],
-    pads: [{id: 1, x: 80, y: 200, w: 70}, {id: 2, x: 480, y: 300, w: 70}, {id: 3, x: 850, y: 510, w: 70}, {id: 4, x: 250, y: 510, w: 70}],
-    fuelPad: {x: 560, y: 510},
+    pads: [{id: 1, x: 80, y: 200, w: 110}, {id: 2, x: 480, y: 300, w: 110}, {id: 3, x: 850, y: 510, w: 110}, {id: 4, x: 250, y: 510, w: 110}],
+    fuelPad: {x: 560, y: 510, w: 90},
     obstacles: [
       {type: 'asteroid', x: 300, y: 120, r: 26, vx: 70, vy: 45},
       {type: 'asteroid', x: 700, y: 160, r: 30, vx: -60, vy: 55},
@@ -278,8 +368,8 @@ const LEVELS = [
     spawn: {x: 60, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
     solids: [{x: 0, y: 510, w: 960, h: 30},
              {x: 200, y: 230, w: 110, h: 280}, {x: 650, y: 230, w: 110, h: 280}],
-    pads: [{id: 1, x: 255, y: 230, w: 70}, {id: 2, x: 705, y: 230, w: 70}, {id: 3, x: 480, y: 510, w: 70}, {id: 4, x: 80, y: 510, w: 70}],
-    fuelPad: {x: 880, y: 510},
+    pads: [{id: 1, x: 255, y: 230, w: 110}, {id: 2, x: 705, y: 230, w: 110}, {id: 3, x: 480, y: 510, w: 110}, {id: 4, x: 80, y: 510, w: 110}],
+    fuelPad: {x: 880, y: 510, w: 90},
     obstacles: [{type: 'well', x: 480, y: 250, r: 170, strength: 260}] },
 
   { name: "Solar Wind", quota: 3,
@@ -287,8 +377,8 @@ const LEVELS = [
     solids: [{x: 0, y: 510, w: 960, h: 30}, {x: 0, y: 0, w: 960, h: 24},
              {x: 280, y: 24, w: 40, h: 300}, {x: 640, y: 210, w: 40, h: 300},
              {x: 440, y: 380, w: 130, h: 20}],
-    pads: [{id: 1, x: 140, y: 510, w: 70}, {id: 2, x: 505, y: 380, w: 70}, {id: 3, x: 840, y: 510, w: 70}],
-    fuelPad: {x: 300, y: 510},
+    pads: [{id: 1, x: 140, y: 510, w: 110}, {id: 2, x: 505, y: 380, w: 110}, {id: 3, x: 840, y: 510, w: 110}],
+    fuelPad: {x: 300, y: 510, w: 90},
     obstacles: [
       {type: 'wind', x: 320, y: 24, w: 320, h: 486, fx: 170, fy: 0},
       {type: 'wind', x: 680, y: 24, w: 200, h: 486, fx: -120, fy: 0}] },
@@ -299,8 +389,8 @@ const LEVELS = [
              {x: 220, y: 24, w: 30, h: 330}, {x: 470, y: 180, w: 30, h: 330},
              {x: 700, y: 24, w: 30, h: 330},
              {x: 300, y: 400, w: 130, h: 20}, {x: 560, y: 150, w: 110, h: 20}],
-    pads: [{id: 1, x: 110, y: 510, w: 70}, {id: 2, x: 365, y: 400, w: 70}, {id: 3, x: 615, y: 150, w: 70}, {id: 4, x: 850, y: 510, w: 70}],
-    fuelPad: {x: 590, y: 510},
+    pads: [{id: 1, x: 110, y: 510, w: 110}, {id: 2, x: 365, y: 400, w: 110}, {id: 3, x: 615, y: 150, w: 110}, {id: 4, x: 850, y: 510, w: 110}],
+    fuelPad: {x: 590, y: 510, w: 90},
     obstacles: [
       {type: 'laser', x1: 500, y1: 300, x2: 700, y2: 300, period: 3, offset: 0},
       {type: 'rotor', cx: 800, cy: 250, len: 70, speed: 1.4},
@@ -312,26 +402,55 @@ let taxi = null, currentLevel = null, passenger = null, floatingTexts = [];
 /* ===== Physics, collision, passengers (review fixes) ===== */
 const TAXI_HW = 21;     // half width
 const TAXI_TOP = 12;    // body top above centre
-const LEGS = 15;        // legs bottom below centre
+const LEGS_UP = 11;     // body bottom
+const LEGS_DOWN = 20;   // legs bottom
 const SAFE_VY = 75, SAFE_VX = 50;
 let particles = [];
 
-function taxiBox(t) { return { l: t.x - TAXI_HW, r: t.x + TAXI_HW, t: t.y - TAXI_TOP, b: t.y + LEGS }; }
+function taxiBox(t) { 
+    const b = t.gearDown ? LEGS_DOWN : LEGS_UP;
+    return { l: t.x - TAXI_HW, r: t.x + TAXI_HW, t: t.y - TAXI_TOP, b: t.y + b }; 
+}
 function overlap(a, s) { return a.l < s.x + s.w && a.r > s.x && a.t < s.y + s.h && a.b > s.y; }
 
 function initLevel(idx) {
     currentLevel = JSON.parse(JSON.stringify(LEVELS[idx]));
-    G.levelIndex = idx; G.fuel = 100; G.crashTimer = 0; G.shake = 0;
+    G.levelIndex = idx; 
+    const T = tune(idx);
+    G.fuelMax = T.tank;
+    G.fuel = G.fuelMax; 
+    G.burnRate = T.burn;
+    currentLevel.pads.forEach(p => p.w = T.padW);
+    if (currentLevel.fuelPad) currentLevel.fuelPad.w = T.fuelPadW;
+    G.levelTime = 0; G.fuelUsed = 0; G.levelCrashes = G.levelCrashes || 0;
+    if (!G.sameLevelRetry) G.levelCrashes = 0;
+    G.sameLevelRetry = false;
+    G.crashTimer = 0; G.shake = 0;
     G.levelStartScore = G.levelStartScore === undefined ? G.score : G.score;
+    
     const sp = currentLevel.spawn || currentLevel.taxi;
-    taxi = { x: sp.x, y: sp.y, vx: 0, vy: 0, w: 44, h: 22, angle: 0, landed: false, landedPad: null, onMover: null };
-    currentLevel.quotaLeft = currentLevel.quota;
+    taxi = { 
+        x: sp.x, y: sp.y, vx: 0, vy: 0, w: 44, h: 22, angle: 0, 
+        landed: false, landedPad: null, onMover: null, gearDown: false 
+    };
+    
+    // Fares logic
+    if (idx + 1 <= 2) currentLevel.fares = 2 + Math.floor(Math.random() * 2);
+    else if (idx + 1 <= 4) currentLevel.fares = 3 + Math.floor(Math.random() * 3);
+    else if (idx + 1 <= 8) currentLevel.fares = 5;
+    else currentLevel.fares = 6 + Math.floor(Math.random() * 4);
+    
+    currentLevel.faresDone = 0;
     currentLevel.exitOpen = false;
+    setupWormhole();
     particles = []; floatingTexts = [];
+    
     currentLevel.obstacles.forEach(obs => {
-        if (obs.type === 'moving') { obs.curX = obs.x; obs.curY = obs.y; obs.dir = 1; obs.px = obs.x; obs.py = obs.y; }
-        if (obs.type === 'laser') { obs.timer = (obs.offset || 0) * (obs.period || 3); obs.active = false; }
-        if (obs.type === 'rotor') { obs.angle = obs.angle || 0; }
+        const k = T.obstacleSpeed;
+        if (obs.type === 'moving') { obs.curX = obs.x; obs.curY = obs.y; obs.dir = 1; obs.px = obs.x; obs.py = obs.y; obs.speed *= k; }
+        if (obs.type === 'laser') { obs.period = (obs.period || 3) / k; obs.timer = (obs.offset || 0) * obs.period; obs.active = false; }
+        if (obs.type === 'rotor') { obs.angle = obs.angle || 0; obs.speed *= k; }
+        if (obs.type === 'asteroid') { obs.vx *= k; obs.vy *= k; }
     });
     spawnPassenger();
 }
@@ -339,15 +458,32 @@ function initLevel(idx) {
 function spawnPassenger() {
     const pads = currentLevel.pads;
     if (pads.length < 2) { passenger = null; return; }
-    const aIdx = Math.floor(Math.random() * pads.length);
+    
+    const isLast = currentLevel.faresDone === currentLevel.fares - 1;
+    let aIdx = Math.floor(Math.random() * pads.length);
+    if (taxi && taxi.landed && pads.length > 1) { let guard = 0; while (pads[aIdx].id === taxi.landedPad && guard++ < 20) aIdx = Math.floor(Math.random() * pads.length); }
     let bIdx = Math.floor(Math.random() * pads.length);
     while (aIdx === bIdx) bIdx = Math.floor(Math.random() * pads.length);
+    
     const padA = pads[aIdx], padB = pads[bIdx];
-    passenger = { startPadId: padA.id, targetPadId: padB.id, padX: padA.x, padY: padA.y, appearedAt: G.gameTime || 0, fare: 100, tip: 60, state: 'waiting' };
+    const side = Math.random() > 0.5 ? 1 : -1;
+    
+    passenger = { 
+        startPadId: padA.id, 
+        targetPadId: isLast ? null : padB.id, 
+        padX: padA.x + side * (padA.w / 2 - 10), 
+        padY: padA.y, 
+        appearedAt: G.gameTime || 0, 
+        fare: tune().fareStart, 
+        pickedAt: null,
+        tip: 0, 
+        state: 'waiting',
+        side: side,
+        upPlease: isLast
+    };
 }
 
 function padUnderTaxi(surfaceY) {
-    // returns pad (numbered or fuel) whose top is this surface and which supports the taxi centre
     const all = currentLevel.pads.map(p => ({ p, fuel: false }));
     if (currentLevel.fuelPad) all.push({ p: currentLevel.fuelPad, fuel: true });
     for (const { p, fuel } of all) {
@@ -358,32 +494,34 @@ function padUnderTaxi(surfaceY) {
 }
 
 function landOn(pad, fuel, surfaceY) {
-    taxi.y = surfaceY - LEGS;
+    const bottom = taxi.gearDown ? LEGS_DOWN : LEGS_UP;
+    taxi.y = surfaceY - bottom;
     taxi.vy = 0; taxi.vx = 0;
     if (!taxi.landed) {
         taxi.landed = true;
         onTouchdown(pad, fuel);
     }
     taxi.landedPad = fuel ? 'fuel' : pad.id;
-    if (fuel) G.fuel = Math.min(100, G.fuel + 45 * PHYSICS_STEP);
+    checkFareStrike();
 }
 
 function onTouchdown(pad, fuel) {
     if (fuel || !passenger) return;
     if (passenger.state === 'waiting' && passenger.startPadId === pad.id) {
         passenger.state = 'aboard';
+        passenger.pickedAt = G.levelTime || 0;
         sfx('pickup');
-        floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: 'TO PAD ' + passenger.targetPadId, life: 1.5 });
+        floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: passenger.upPlease ? 'OUT PLEASE!' : 'TO PAD ' + passenger.targetPadId, life: 1.5 });
+        if (passenger.upPlease) openWormhole();
     } else if (passenger.state === 'aboard' && passenger.targetPadId === pad.id) {
-        const elapsed = (G.gameTime || 0) - passenger.appearedAt;
-        const tip = Math.max(0, passenger.tip - elapsed * 1.5);
-        const total = Math.floor(passenger.fare + tip);
+        const total = fareValueNow();
         G.score += total;
+        G.faresPaid = (G.faresPaid || 0) + total;
         sfx('fare');
         floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: '+$' + total, life: 1.8 });
         passenger = null;
-        currentLevel.quotaLeft--;
-        if (currentLevel.quotaLeft <= 0) currentLevel.exitOpen = true; else spawnPassenger();
+        currentLevel.faresDone++;
+        spawnPassenger();
     }
 }
 
@@ -393,10 +531,25 @@ function resolveSolid(s, prevBottom, isMover) {
     const fromAbove = prevBottom <= s.y + 6 && taxi.vy >= -1;
     if (fromAbove) {
         const hit = padUnderTaxi(s.y);
-        const slow = taxi.vy < SAFE_VY && Math.abs(taxi.vx) < SAFE_VX;
-        if (hit && slow) { landOn(hit.pad, hit.fuel, s.y); if (isMover) taxi.onMover = s; return; }
-        if (hit && !slow) { crash(taxi.vy >= SAFE_VY ? 'TOO FAST' : 'TOO FAST SIDEWAYS'); return; }
-        if (isMover && slow) { taxi.y = s.y - LEGS; taxi.vy = 0; taxi.vx = 0; taxi.landed = true; taxi.onMover = s; return; }
+        const slow = taxi.vy < TUNING.safeLandVy && Math.abs(taxi.vx) < TUNING.safeLandVx;
+        
+        if (hit) {
+            if (taxi.gearDown && slow) { 
+                landOn(hit.pad, hit.fuel, s.y); 
+                if (isMover) taxi.onMover = s; 
+                return; 
+            } else if (!taxi.gearDown) {
+                // Bounce if gear up
+                taxi.vy = -Math.abs(taxi.vy) * 0.5 - 40;
+                taxi.vx *= 0.5;
+                return;
+            }
+            if (slow) { landOn(hit.pad, hit.fuel, s.y); if (isMover) taxi.onMover = s; return; }
+            crash(taxi.vy >= TUNING.safeLandVy ? 'TOO FAST' : 'TOO FAST SIDEWAYS');
+            return;
+        }
+        if (isMover && taxi.gearDown && slow) { taxi.y = s.y - LEGS_DOWN; taxi.vy = 0; taxi.vx = 0; taxi.landed = true; taxi.onMover = s; taxi.landedPad = null; return; }
+        if (isMover && !taxi.gearDown) { taxi.vy = -Math.abs(taxi.vy) * 0.5 - 40; return; }
         crash(isMover ? 'HIT PLATFORM' : 'LANDED OFF PAD');
         return;
     }
@@ -413,7 +566,6 @@ function segDist(px, py, x1, y1, x2, y2) {
 function segHitsTaxi(x1, y1, x2, y2, pad) {
     const a = taxiBox(taxi);
     const r = { x: a.l - pad, y: a.t - pad, w: a.r - a.l + pad * 2, h: a.b - a.t + pad * 2 };
-    // sample along segment
     const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 4) || 1;
     for (let i = 0; i <= n; i++) {
         const x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n;
@@ -429,6 +581,10 @@ function burst(x, y, n, colors, speed) {
     }
 }
 
+function toggleGear() {
+    if (G.state === 'playing') taxi.gearDown = !taxi.gearDown;
+}
+
 function update(dt) {
     if (G.state !== 'playing') return;
     G.gameTime = (G.gameTime || 0) + dt;
@@ -441,9 +597,9 @@ function update(dt) {
     if (steer === 0 && Tilt.available) steer = Tilt.current;
     input.steer = steer;
 
-    const gravity = 150, thrustAcc = 340, steerAcc = 280;
+    const gravity = tune().gravity, thrustAcc = tune().thrust, steerAcc = 280;
+    if (G.state === 'playing') G.levelTime = (G.levelTime || 0) + dt;
 
-    // moving obstacles first
     currentLevel.obstacles.forEach(obs => {
         if (obs.type === 'moving') {
             obs.px = obs.curX; obs.py = obs.curY;
@@ -475,17 +631,38 @@ function update(dt) {
         taxi.x += taxi.onMover.curX - taxi.onMover.px;
         taxi.y += taxi.onMover.curY - taxi.onMover.py;
     }
+
     if (wasLanded && !input.thrust) {
-        // stay parked
         taxi.vx = 0; taxi.vy = 0;
-        if (taxi.landedPad === 'fuel') G.fuel = Math.min(100, G.fuel + 45 * dt);
+        if (taxi.landedPad === 'fuel') {
+            const fuelPad = currentLevel.fuelPad;
+            if (G.fuel < G.fuelMax && G.score > 0) {
+                let amount = Math.min(REFUEL_RATE * dt, G.fuelMax - G.fuel);
+                amount = Math.min(amount, G.score / tune().fuelPrice);
+                if (amount > 0) {
+                    G.fuel += amount;
+                    G.score = Math.max(0, G.score - amount * tune().fuelPrice);
+                    G.refuelSpent = (G.refuelSpent || 0) + amount * tune().fuelPrice;
+                    G.refuelTick = (G.refuelTick || 0) + dt;
+                    if (G.refuelTick > 0.6) { G.refuelTick = 0; floatingTexts.push({ x: taxi.x, y: taxi.y - 34, text: '-$' + Math.round(G.refuelSpent), life: 0.8 }); }
+                }
+            }
+        }
     } else {
         if (wasLanded && input.thrust) { taxi.landed = false; taxi.onMover = null; taxi.landedPad = null; }
         const thrusting = input.thrust && G.fuel > 0;
-        if (thrusting) { sfx('thrust'); taxi.vy -= thrustAcc * dt; G.fuel = Math.max(0, G.fuel - 6 * dt); }
+        if (thrusting) { 
+            sfx('thrust'); 
+            taxi.vy -= thrustAcc * dt; 
+            const before = G.fuel; G.fuel = Math.max(0, G.fuel - G.burnRate * dt); G.fuelUsed = (G.fuelUsed || 0) + before - G.fuel; 
+        }
         taxi.vy += gravity * dt;
-        taxi.vx += steer * steerAcc * dt;
-        taxi.vx *= Math.pow(0.35, dt);   // light horizontal drag
+        if (taxi.gearDown) {
+            taxi.vx *= Math.pow(0.25, dt);   // gear down: drift bleeds off, stays upright
+        } else {
+            taxi.vx += steer * steerAcc * dt;
+            taxi.vx *= Math.pow(0.35, dt);
+        }
         taxi.vx = Math.max(-260, Math.min(260, taxi.vx));
         taxi.vy = Math.max(-240, Math.min(320, taxi.vy));
 
@@ -498,7 +675,8 @@ function update(dt) {
             }
         });
 
-        const prevBottom = taxi.y + LEGS;
+        const bottom = taxi.gearDown ? LEGS_DOWN : LEGS_UP;
+        const prevBottom = taxi.y + bottom;
         taxi.x += taxi.vx * dt; taxi.y += taxi.vy * dt;
         taxi.landed = false; taxi.onMover = null;
 
@@ -506,7 +684,12 @@ function update(dt) {
             if (taxi.x < -TAXI_HW) taxi.x = WORLD.w + TAXI_HW;
             if (taxi.x > WORLD.w + TAXI_HW) taxi.x = -TAXI_HW;
         } else if (taxi.x - TAXI_HW < 0 || taxi.x + TAXI_HW > WORLD.w) crash('HIT WALL');
-        if (taxi.y - TAXI_TOP < 0) { taxi.y = TAXI_TOP; if (taxi.vy < -SAFE_VY) crash('HIT CEILING'); else taxi.vy = 0; }
+        
+        if (taxi.y - TAXI_TOP < 0) { 
+            taxi.y = TAXI_TOP; 
+            if (taxi.vy < -TUNING.safeLandVy) crash('HIT CEILING'); 
+            else taxi.vy = 0; 
+        }
         if (taxi.y > WORLD.h + 40) crash('OUT OF BOUNDS');
 
         currentLevel.solids.forEach(s => resolveSolid(s, prevBottom, false));
@@ -515,9 +698,15 @@ function update(dt) {
             if (taxi.onMover && obs.type === 'moving') taxi.onMover = obs;
         });
     }
-    taxi.angle += (Math.max(-0.18, Math.min(0.18, taxi.vx / 400)) - taxi.angle) * 0.1;
 
-    // hazards
+    taxi.gearAnim = (taxi.gearAnim === undefined ? 0 : taxi.gearAnim) + ((taxi.gearDown ? 1 : 0) - (taxi.gearAnim || 0)) * Math.min(1, dt * 10);
+    if (taxi.gearDown) {
+        taxi.angle += (0 - taxi.angle) * 0.2;
+    } else {
+        taxi.angle += (Math.max(-0.18, Math.min(0.18, taxi.vx / 400)) - taxi.angle) * 0.1;
+    }
+
+    // hazards & passenger collision
     currentLevel.obstacles.forEach(obs => {
         if (obs.type === 'laser' && obs.active) {
             if (segHitsTaxi(obs.x1, obs.y1, obs.x2, obs.y2, 2)) crash('HIT LASER');
@@ -531,31 +720,207 @@ function update(dt) {
         }
     });
 
-    // exit
-    if (currentLevel.exitOpen) {
-        const ex = currentLevel.exit, a = taxiBox(taxi);
-        if (a.r > ex.x && a.l < ex.x + ex.w && a.b > ex.y && a.t < ex.y + ex.h) completeLevel();
-    }
+    checkFareStrike();
+
+    checkWormhole();
 
     for (let i = floatingTexts.length - 1; i >= 0; i--) { const ft = floatingTexts[i]; ft.y -= 30 * dt; ft.life -= dt; if (ft.life <= 0) floatingTexts.splice(i, 1); }
     for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; p.life -= dt; if (p.life <= 0) particles.splice(i, 1); }
     Tilt.update();
 }
 
+const REFUEL_RATE = TUNING.refuelRate;
+
+function fareCountFor(idx) {
+    const n = idx + 1;
+    if (n <= 2) return 2 + Math.floor(Math.random() * 2);
+    if (n <= 4) return 3 + Math.floor(Math.random() * 3);
+    if (n <= 8) return 5;
+    return 6 + Math.floor(Math.random() * 4);
+}
+
+function setupWormhole() {
+    const early = G.levelIndex < 4;
+    const ex = currentLevel.exit;
+    const inner = tune().wormOpen * TUNING.taxiWidth / 2;
+    const outer = inner + TUNING.wormRim;
+    let wx = ex.x + ex.w / 2, wy = ex.y + ex.h / 2;
+    // keep the whole ring on screen and out of the ceiling/floor slabs
+    wx = Math.max(outer + 4, Math.min(WORLD.w - outer - 4, wx));
+    wy = Math.max(outer + 4, Math.min(WORLD.h - outer - 4, wy));
+    for (const s of currentLevel.solids) {
+        if (wx + outer > s.x && wx - outer < s.x + s.w && wy + outer > s.y && wy - outer < s.y + s.h) {
+            if (s.y <= 0 && s.h < 80) wy = s.y + s.h + outer + 4;
+            else if (s.y + s.h >= WORLD.h && s.h < 80) wy = s.y - outer - 4;
+        }
+    }
+    currentLevel.worm = early
+        ? { x: wx, y: wy, r: inner, outer, visible: true, open: false }
+        : { x: 0, y: 0, r: inner, outer, visible: false, open: false };
+}
+
+function wormSpotSafe(x, y, r) {
+    const m = r + 26;
+    if (x - m < 0 || x + m > WORLD.w || y - m < 0 || y + m > WORLD.h) return false;
+    const box = { x: x - m, y: y - m, w: m * 2, h: m * 2 };
+    const hit = s => box.x < s.x + s.w && box.x + box.w > s.x && box.y < s.y + s.h && box.y + box.h > s.y;
+    if (currentLevel.solids.some(hit)) return false;
+    for (const o of currentLevel.obstacles) {
+        if (o.type === 'moving') {
+            const mx = Math.min(o.x, o.targetX), my = Math.min(o.y, o.targetY);
+            if (hit({ x: mx, y: my, w: Math.abs(o.targetX - o.x) + o.w, h: Math.abs(o.targetY - o.y) + o.h })) return false;
+        } else if (o.type === 'rotor') {
+            if (Math.hypot(o.cx - x, o.cy - y) < o.len + m) return false;
+        } else if (o.type === 'laser') {
+            if (segDist(x, y, o.x1, o.y1, o.x2, o.y2) < m + 10) return false;
+        } else if (o.type === 'well') {
+            if (Math.hypot(o.x - x, o.y - y) < 70 + r) return false;
+        }
+    }
+    const pads = currentLevel.pads.concat(currentLevel.fuelPad ? [currentLevel.fuelPad] : []);
+    for (const p of pads) if (Math.abs(p.x - x) < (p.w || 70) / 2 + r && y + r > p.y - 70 && y - r < p.y + 10) return false;
+    if (taxi && Math.hypot(taxi.x - x, taxi.y - y) < 120) return false;
+    return true;
+}
+
+function openWormhole() {
+    const wm = currentLevel.worm;
+    if (G.levelIndex >= 4) {
+        let placed = false;
+        for (let i = 0; i < 400 && !placed; i++) {
+            const x = 50 + Math.random() * (WORLD.w - 100), y = 50 + Math.random() * (WORLD.h - 120);
+            if (wormSpotSafe(x, y, wm.outer)) { wm.x = x; wm.y = y; placed = true; }
+        }
+        if (!placed) { const ex = currentLevel.exit; wm.x = ex.x + ex.w / 2; wm.y = ex.y + ex.h / 2; }
+        wm.visible = true;
+    }
+    wm.open = true;
+    currentLevel.exitOpen = true;
+    floatingTexts.push({ x: wm.x, y: wm.y - 44, text: 'WORMHOLE OPEN', life: 2.2 });
+    burst(wm.x, wm.y, 30, ['#c77dff', '#7df9ff', '#ffffff'], 160);
+    if (typeof sfx === 'function') sfx('complete');
+}
+
+function fareValueNow() {
+    if (!passenger) return 0;
+    const T = tune();
+    const start = passenger.fare || T.fareStart;
+    if (passenger.state !== 'aboard' || passenger.pickedAt === null) return Math.round(start);
+    const elapsed = Math.max(0, (G.levelTime || 0) - passenger.pickedAt);
+    return Math.round(Math.max(start * T.fareFloor, start - T.fareDecay * elapsed));
+}
+
+// Wormhole: a ring facing the player. The body (not the folded or lowered gear) must
+// pass through the opening. While the taxi's centre is still outside the ring, it may
+// cross the rim band only if it is lined up to fit through the opening; otherwise it
+// bounces off the rim. Once the centre is inside, any part of the body on the rim
+// bounces it back toward the middle. A closed portal bounces anything that touches it.
+function wormBodyBox(t) { return { l: t.x - TAXI_HW, r: t.x + TAXI_HW, t: t.y - TAXI_TOP, b: t.y + LEGS_UP }; }
+function checkWormhole() {
+    const wm = currentLevel.worm;
+    if (!wm || !wm.visible || G.state !== 'playing') return;
+    const a = wormBodyBox(taxi);
+    const cx = Math.max(a.l, Math.min(wm.x, a.r)), cy = Math.max(a.t, Math.min(wm.y, a.b));
+    const dNear = Math.hypot(cx - wm.x, cy - wm.y);
+    let dFar = 0;
+    const corners = [[a.l, a.t], [a.r, a.t], [a.l, a.b], [a.r, a.b]];
+    for (const [px, py] of corners) dFar = Math.max(dFar, Math.hypot(px - wm.x, py - wm.y));
+    const dc = Math.hypot(taxi.x - wm.x, taxi.y - wm.y);
+    if (dNear > wm.outer) return;
+    if (!wm.open) { bounceOffRim(wm, dc < wm.r); return; }
+    if (dFar <= wm.r) {                            // fully inside the opening
+        if (passenger && passenger.upPlease && passenger.state === 'aboard') {
+            const total = fareValueNow();
+            G.score += total;
+            floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: '+$' + total, life: 1.8 });
+            passenger = null;
+            currentLevel.faresDone++;
+            completeLevel();
+        }
+        return;
+    }
+    if (dc < wm.r) { bounceOffRim(wm, true); return; }       // centre inside but body on the rim
+    // centre still outside: lined up if every corner, measured across the line to the centre, fits in the opening
+    const ux = dc > 0.001 ? (taxi.x - wm.x) / dc : 0, uy = dc > 0.001 ? (taxi.y - wm.y) / dc : 1;
+    let lined = true;
+    for (const [px, py] of corners) {
+        const rx = px - wm.x, ry = py - wm.y;
+        const across = Math.abs(rx * -uy + ry * ux);
+        if (across > wm.r - 1) { lined = false; break; }
+    }
+    if (!lined && dNear >= wm.r - 0.01) bounceOffRim(wm, false);
+    else if (!lined && dFar > wm.r) bounceOffRim(wm, false);
+}
+
+function bounceOffRim(wm, fromInside) {
+    let dx = taxi.x - wm.x, dy = taxi.y - wm.y, d = Math.hypot(dx, dy);
+    if (d < 0.001) { dx = 0; dy = -1; d = 1; }
+    let nx = dx / d, ny = dy / d;
+    if (fromInside) { nx = -nx; ny = -ny; }
+    const vn = taxi.vx * nx + taxi.vy * ny;
+    if (vn < 0) { taxi.vx -= 1.5 * vn * nx; taxi.vy -= 1.5 * vn * ny; }
+    taxi.vx += nx * 30; taxi.vy += ny * 30;
+    taxi.x += nx * 2; taxi.y += ny * 2;
+    if (taxi.landed) { taxi.landed = false; taxi.onMover = null; }
+    G.shake = Math.max(G.shake, 5);
+    if ((G.rimBounceAt || -1) + 0.4 < (G.gameTime || 0)) {
+        G.rimBounceAt = G.gameTime || 0;
+        floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: 'RIM!', life: 0.7 });
+    }
+}
+
+function checkFareStrike() {
+    if (!passenger || passenger.state !== 'waiting' || G.state !== 'playing') return;
+    const fare = { x: passenger.padX - 7, y: passenger.padY - 28, w: 14, h: 28 };
+    if (!overlap(taxiBox(taxi), fare)) return;
+    passenger.state = 'lost';
+    const val = passenger.fare || 100;
+    G.score = Math.max(0, G.score - val);
+    floatingTexts.push({ x: passenger.padX, y: passenger.padY - 40, text: 'FARE HIT -$' + val, life: 1.8 });
+    burst(passenger.padX, passenger.padY - 14, 14, ['#ff7ad9', '#ffffff'], 120);
+    G.faresLost = (G.faresLost || 0) + 1;
+    spawnPassenger();
+}
+
 function crash(reason) {
     if (G.state !== 'playing') return;
     G.crashMsg = reason; G.shake = 16; G.lives--;
+    G.levelCrashes = (G.levelCrashes || 0) + 1; G.sameLevelRetry = true;
     burst(taxi.x, taxi.y, 40, ['#ffb347', '#ff5e3a', '#fff3b0', '#ff2e63'], 220);
     if (typeof sfx === 'function') sfx('crash');
     if (G.lives <= 0) { G.state = 'gameover'; }
     else {
         G.state = 'crashed';
-        setTimeout(() => { if (G.state === 'crashed') { G.score = G.levelStartScore || 0; initLevel(G.levelIndex); G.state = 'playing'; } }, 1500);
+        setTimeout(() => { if (G.state === 'crashed') { G.score = G.levelStartScore || 0; initLevel(G.levelIndex); beginCalibration(); } }, 1500);
     }
+}
+
+function recordLevelStats() {
+    try {
+        const all = JSON.parse(localStorage.getItem('spacetaxi_levelStats') || '{}');
+        const k = String(G.levelIndex + 1);
+        const prev = all[k] || { plays: 0, crashesTotal: 0 };
+        const line = {
+            time: +(G.levelTime || 0).toFixed(1),
+            fuelUsed: +Math.min(G.fuelUsed || 0, 9999).toFixed(1),
+            fuelLeft: +G.fuel.toFixed(1),
+            fares: currentLevel.faresDone,
+            crashes: G.levelCrashes || 0,
+            cash: Math.floor(G.score),
+            plays: (prev.plays || 0) + 1,
+            crashesTotal: (prev.crashesTotal || 0) + (G.levelCrashes || 0),
+            bestTime: prev.bestTime === undefined ? +(G.levelTime || 0).toFixed(1) : Math.min(prev.bestTime, +(G.levelTime || 0).toFixed(1)),
+            when: new Date().toISOString()
+        };
+        all[k] = line;
+        localStorage.setItem('spacetaxi_levelStats', JSON.stringify(all));
+    } catch (e) {}
 }
 
 function completeLevel() {
     if (G.state !== 'playing') return;
+    recordLevelStats();
+    G.sameLevelRetry = false;
     G.score += 250;
     sfx('complete');
     if (G.score > G.bestScore) { G.bestScore = G.score; try { localStorage.setItem('spacetaxi_bestScore', G.bestScore); } catch (e) {} }
@@ -565,7 +930,7 @@ function completeLevel() {
     G.levelStartScore = G.score;
     G.pendingLevel = next;
     G.state = 'levelcomplete';
-    setTimeout(() => { if (G.state === 'levelcomplete') { initLevel(G.pendingLevel); G.state = 'playing'; } }, 1800);
+    setTimeout(() => { if (G.state === 'levelcomplete') { initLevel(G.pendingLevel); beginCalibration(); } }, 1800);
 }
 
 let audioCtx = null;
@@ -663,6 +1028,246 @@ function drawNeonRect(ctx, x, y, w, h, color, glow = 10) {
     ctx.restore();
 }
 
+function drawTaxi(ctx) {
+    // DeLorean-style hover car (Back to the Future Part II): low brushed-steel wedge,
+    // dark canopy, gull-wing seam, rear louvres, blue-white flux vents, folding wheels.
+    const face = taxi.face || 1;
+    const gear = taxi.gearAnim === undefined ? (taxi.gearDown ? 1 : 0) : taxi.gearAnim;
+    ctx.save();
+    ctx.translate(taxi.x, taxi.y);
+    ctx.rotate(taxi.angle || 0);
+    ctx.scale(face * 1.25, 1.25);   // drawn in local units; body spans about -19..19 -> 42 wide
+
+    // hover glow under the car when the wheels are tucked
+    if (gear < 0.95) {
+        const hg = ctx.createRadialGradient(0, 11, 0, 0, 11, 20);
+        hg.addColorStop(0, `rgba(90, 200, 255, ${0.55 * (1 - gear)})`);
+        hg.addColorStop(1, 'rgba(40, 120, 255, 0)');
+        ctx.fillStyle = hg;
+        ctx.fillRect(-22, 5, 44, 14);
+    }
+
+    // wheels / struts: tucked flat into the underside at gear 0, folded down at gear 1
+    for (const wx of [-11, 11]) {
+        const wy = 6.5 + gear * 6.5;
+        ctx.strokeStyle = '#9aa3ad'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(wx, 6); ctx.lineTo(wx + (wx < 0 ? 1.5 : -1.5) * gear, wy); ctx.stroke();
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.scale(1, 0.45 + 0.55 * gear);    // folded flat when up
+        ctx.fillStyle = '#151515';
+        ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = gear > 0.5 ? '#c9d1d9' : '#555';
+        ctx.beginPath(); ctx.arc(0, 0, 1.7, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+    }
+
+    // thrust flame downward from the belly
+    if (input.thrust && G.fuel > 0 && G.state === 'playing') {
+        const fl = 12 + Math.random() * 9;
+        const fg = ctx.createLinearGradient(0, 8, 0, 8 + fl);
+        fg.addColorStop(0, 'rgba(220, 245, 255, 0.95)'); fg.addColorStop(0.5, 'rgba(80, 180, 255, 0.7)'); fg.addColorStop(1, 'rgba(40, 80, 255, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath(); ctx.moveTo(-6, 8); ctx.lineTo(6, 8); ctx.lineTo(0, 8 + fl); ctx.closePath(); ctx.fill();
+    }
+
+    // body: low wedge, nose to the right
+    const body = () => {
+        ctx.beginPath();
+        ctx.moveTo(-19, 6.5);     // rear bottom
+        ctx.lineTo(19, 6.5);      // nose bottom
+        ctx.lineTo(19.5, 2.5);    // nose front
+        ctx.lineTo(12, -1.5);     // hood
+        ctx.lineTo(4, -7.5);      // windscreen base
+        ctx.lineTo(-8, -8.5);     // roof
+        ctx.lineTo(-15, -5.5);    // rear deck
+        ctx.lineTo(-19.5, -3);    // tail top
+        ctx.closePath();
+    };
+    const bg = ctx.createLinearGradient(0, -9, 0, 7);
+    bg.addColorStop(0, '#f4f6f8'); bg.addColorStop(0.35, '#c3c9d0'); bg.addColorStop(0.7, '#8d959e'); bg.addColorStop(1, '#5b626b');
+    ctx.save();
+    ctx.shadowBlur = 8; ctx.shadowColor = 'rgba(150, 210, 255, 0.7)';
+    ctx.fillStyle = bg; body(); ctx.fill();
+    ctx.restore();
+    // brushed steel lines
+    ctx.save(); body(); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 0.5;
+    for (let y = -7; y < 6; y += 1.6) { ctx.beginPath(); ctx.moveTo(-20, y); ctx.lineTo(20, y + 0.3); ctx.stroke(); }
+    // black lower rocker trim
+    ctx.fillStyle = '#141414'; ctx.fillRect(-20, 4.2, 40, 2.6);
+    // rear louvres on the engine deck
+    ctx.fillStyle = '#1a1a1a';
+    for (let i = 0; i < 4; i++) ctx.fillRect(-17.5 + i * 2.1, -5.2 + i * 0.25, 1.1, 3.2);
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(20,20,25,0.8)'; ctx.lineWidth = 0.7; body(); ctx.stroke();
+
+    // canopy: dark tinted glass
+    ctx.fillStyle = '#151a24';
+    ctx.beginPath();
+    ctx.moveTo(3.6, -6.8); ctx.lineTo(-7.6, -7.8); ctx.lineTo(-10.5, -3.2); ctx.lineTo(7.5, -2.6);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(160, 220, 255, 0.55)'; ctx.lineWidth = 0.6; ctx.stroke();
+
+    // gull-wing door seam, with a hint of the door edge
+    ctx.strokeStyle = 'rgba(30, 30, 35, 0.9)'; ctx.lineWidth = 0.7;
+    ctx.beginPath(); ctx.moveTo(-9.5, -7.6); ctx.lineTo(-10.2, 4.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3.2, -7.2); ctx.lineTo(3.6, 4.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-9.8, -1.2); ctx.lineTo(3.4, -0.8); ctx.stroke();
+
+    // tail lights: red band across the rear
+    ctx.fillStyle = '#ff2a2a'; ctx.fillRect(-19.6, -2.4, 1.8, 2.2);
+
+    // flux vents at the rear: blue-white glow, brighter under thrust
+    const hot = input.thrust && G.fuel > 0 ? 1 : 0.55;
+    ctx.save();
+    ctx.shadowBlur = 10 * hot; ctx.shadowColor = '#8fd8ff';
+    ctx.fillStyle = `rgba(190, 235, 255, ${hot})`;
+    ctx.fillRect(-19.2, 0.4, 3.2, 1.3);
+    ctx.fillRect(-19.2, 2.2, 3.2, 1.3);
+    ctx.restore();
+
+    // small TAXI roof sign
+    ctx.fillStyle = '#f7f7f7'; ctx.fillRect(-6, -11.2, 9, 2.8);
+    ctx.fillStyle = '#111'; ctx.font = 'bold 2.4px monospace'; ctx.textAlign = 'center'; ctx.fillText('TAXI', -1.5, -9);
+
+    ctx.restore();
+}
+
+function drawGearButton(ctx) {
+    const btn = UI.gearBtn;
+    ctx.save();
+    
+    // Button shadow/base
+    ctx.beginPath();
+    ctx.arc(btn.x, btn.y, btn.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#333';
+    ctx.fill();
+    const down = taxi && taxi.gearDown;
+    ctx.fillStyle = down ? 'rgba(0, 120, 60, 0.45)' : 'rgba(60,60,60,0.6)';
+    ctx.fill();
+    ctx.strokeStyle = down ? '#3dff8a' : '#aaa';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    if (btn.active) {
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = '#0f0';
+        ctx.strokeStyle = '#0f0';
+        ctx.stroke();
+    }
+
+    // Label
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 14px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText("GEAR", btn.x, btn.y - 5);
+    
+    ctx.font = '10px Arial';
+    ctx.fillStyle = down ? '#3dff8a' : '#ddd';
+    ctx.fillText(down ? "DOWN" : "UP", btn.x, btn.y + 12);
+
+    ctx.restore();
+}
+
+function drawWormhole(ctx, worm, time) {
+    if (!worm || !worm.visible) return;
+    const inner = worm.r, outer = worm.outer || worm.r + 7;
+    const mid = (inner + outer) / 2, thick = outer - inner;
+    ctx.save();
+    ctx.translate(worm.x, worm.y);
+    if (!worm.open) {
+        // dim, closed portal: dark disc with a faint rim, so the route can be planned
+        ctx.beginPath(); ctx.arc(0, 0, inner, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(25, 0, 40, 0.75)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, mid, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(150, 80, 220, 0.45)'; ctx.lineWidth = thick; ctx.stroke();
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath(); ctx.arc(0, 0, inner, time * 0.0004, time * 0.0004 + Math.PI * 2);
+        ctx.strokeStyle = 'rgba(170, 120, 255, 0.35)'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.setLineDash([]);
+    } else {
+        // open: swirling interior
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, inner);
+        g.addColorStop(0, 'rgba(255,255,255,0.95)');
+        g.addColorStop(0.35, 'rgba(120, 230, 255, 0.65)');
+        g.addColorStop(1, 'rgba(170, 60, 255, 0.25)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(0, 0, inner, 0, Math.PI * 2); ctx.fill();
+        ctx.save();
+        ctx.beginPath(); ctx.arc(0, 0, inner, 0, Math.PI * 2); ctx.clip();
+        for (let i = 0; i < 4; i++) {
+            const rot = time * 0.0025 * (i % 2 ? -1 : 1) + i;
+            ctx.beginPath();
+            ctx.arc(0, 0, inner * (0.25 + i * 0.2), rot, rot + Math.PI * 1.2);
+            ctx.strokeStyle = ['#ffffff', '#7df9ff', '#d68cff', '#ffffff'][i];
+            ctx.lineWidth = 2.5; ctx.stroke();
+        }
+        ctx.restore();
+        // dangerous rim
+        ctx.save();
+        ctx.shadowBlur = 18; ctx.shadowColor = '#ff3df0';
+        ctx.beginPath(); ctx.arc(0, 0, mid, 0, Math.PI * 2);
+        ctx.strokeStyle = '#e060ff'; ctx.lineWidth = thick; ctx.stroke();
+        ctx.restore();
+        ctx.beginPath(); ctx.arc(0, 0, inner, 0, Math.PI * 2);
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, outer, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 120, 240, 0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawCountdown(ctx, cw, ch) {
+    ctx.save();
+    // Dark overlay
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.fillRect(0, 0, cw, ch);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    
+    // Big Number
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 80px monospace';
+    ctx.fillText(Math.ceil(G.calibLeft), cw / 2, ch / 2 - 20);
+
+    // Subtext
+    ctx.font = '24px Arial';
+    ctx.fillStyle = '#aaa';
+    ctx.fillText("Hold the phone level – calibrating", cw / 2, ch / 2 + 50);
+    
+    ctx.restore();
+}
+
+
+function drawStats(ctx, cw, ch) {
+    let all = {};
+    try { all = JSON.parse(localStorage.getItem('spacetaxi_levelStats') || '{}'); } catch (e) {}
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = 'rgba(0,0,0,0.85)'; ctx.fillRect(0, 0, cw, ch);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 18px monospace';
+    ctx.fillText('PLAYTEST STATS (last finish per level)', cw / 2, 28);
+    ctx.font = '12px monospace';
+    ctx.fillText('LVL   TIME   PAR    FUEL USED  FUEL LEFT  FARES  CRASHES  CASH   BEST   PLAYS', cw / 2, 52);
+    const n = LEVELS.length;
+    for (let i = 1; i <= n; i++) {
+        const st = all[String(i)];
+        const par = tune(i - 1).clock;
+        const fmt = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+        const line = st
+            ? `${String(i).padStart(3)}  ${fmt(st.time).padStart(5)}  ${fmt(par).padStart(5)}   ${String(st.fuelUsed).padStart(7)}    ${String(st.fuelLeft).padStart(7)}   ${String(st.fares).padStart(4)}   ${String(st.crashes).padStart(5)}   ${String(st.cash).padStart(5)}  ${fmt(st.bestTime).padStart(5)}  ${String(st.plays).padStart(4)}`
+            : `${String(i).padStart(3)}      -  ${fmt(par).padStart(5)}         -          -      -       -       -      -     -`;
+        ctx.fillStyle = i === G.levelIndex + 1 ? '#7df9ff' : '#ddd';
+        ctx.fillText(line, cw / 2, 52 + i * 20);
+    }
+    ctx.fillStyle = '#aaa'; ctx.fillText('Tap to close', cw / 2, ch - 14);
+    ctx.restore();
+}
+
 function render() {
     const cw = canvas.width / dpr, ch = canvas.height / dpr;
     
@@ -691,7 +1296,7 @@ function render() {
     ctx.fillStyle = '#020205';
     ctx.fillRect(0, 0, WORLD.w, WORLD.h);
 
-    const inPlay = ['playing', 'paused', 'crashed', 'levelcomplete'].includes(G.state);
+    const inPlay = ['playing', 'paused', 'crashed', 'levelcomplete', 'calibrating'].includes(G.state);
     if (currentLevel && inPlay) {
         // Solids with neon edges
         currentLevel.solids.forEach(s => {
@@ -709,17 +1314,18 @@ function render() {
 
         // Pads
         currentLevel.pads.forEach(p => {
-            const isFuel = p === currentLevel.fuelPad;
-            ctx.fillStyle = isFuel ? '#443300' : '#002200';
-            ctx.fillRect(p.x - 40, p.y - 5, 80, 10);
-            ctx.strokeStyle = isFuel ? '#ffaa00' : '#00ff00';
+            const pw = p.w || 110;
+            ctx.fillStyle = '#002200';
+            ctx.fillRect(p.x - pw / 2, p.y - 5, pw, 10);
+            ctx.save(); ctx.shadowBlur = 10; ctx.shadowColor = '#00ff00';
+            ctx.strokeStyle = '#00ff00';
             ctx.lineWidth = 2;
-            ctx.strokeRect(p.x - 40, p.y - 5, 80, 10);
-            
-            ctx.fillStyle = isFuel ? '#ffaa00' : '#00ff00';
+            ctx.strokeRect(p.x - pw / 2, p.y - 5, pw, 10);
+            ctx.restore();
+            ctx.fillStyle = '#00ff00';
             ctx.font = 'bold 12px monospace';
             ctx.textAlign = 'center';
-            ctx.fillText(isFuel ? 'FUEL' : `PAD ${p.id}`, p.x, p.y + 4);
+            ctx.fillText(`PAD ${p.id}`, p.x, p.y + 4);
 
             // Pulse rings
             if (passenger && passenger.state === 'waiting' && passenger.startPadId === p.id) {
@@ -741,24 +1347,16 @@ function render() {
         // Fuel Pad
         const fp = currentLevel.fuelPad;
         ctx.save();
-        ctx.fillStyle = '#3a2600'; ctx.fillRect(fp.x - 35, fp.y - 6, 70, 8);
+        const fw = fp.w || 90;
+        ctx.fillStyle = '#3a2600'; ctx.fillRect(fp.x - fw / 2, fp.y - 6, fw, 8);
         ctx.shadowBlur = 10; ctx.shadowColor = '#ffaa00';
-        ctx.strokeStyle = '#ffaa00'; ctx.lineWidth = 2; ctx.strokeRect(fp.x - 35, fp.y - 6, 70, 8);
+        ctx.strokeStyle = '#ffaa00'; ctx.lineWidth = 2; ctx.strokeRect(fp.x - fw / 2, fp.y - 6, fw, 8);
         ctx.restore();
         ctx.fillStyle = '#ffcc55'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
         ctx.fillText('FUEL', fp.x, fp.y + 1);
 
-        // Exit
-        const ex = currentLevel.exit;
-        if (currentLevel.exitOpen) {
-            drawNeonRect(ctx, ex.x, ex.y, ex.w, ex.h, '#0ff', 15);
-        } else {
-            drawNeonRect(ctx, ex.x, ex.y, ex.w, ex.h, '#444', 0);
-            ctx.fillStyle = '#444';
-            ctx.font = '12px monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText("EXIT", ex.x + ex.w / 2, ex.y + ex.h / 2 + 5);
-        }
+        // Wormhole exit
+        if (currentLevel.worm) drawWormhole(ctx, currentLevel.worm, performance.now());
 
         // Obstacles
         currentLevel.obstacles.forEach(obs => {
@@ -826,7 +1424,7 @@ function render() {
                 ctx.beginPath(); ctx.arc(px0, py0 - 22, 5, 0, Math.PI * 2); ctx.fill();
                 ctx.fillRect(px0 - 4, py0 - 16, 8, 11);
                 ctx.fillStyle = '#ffffff';
-                const label = 'PAD ' + passenger.targetPadId;
+                const label = passenger.upPlease ? 'OUT PLEASE' : 'PAD ' + passenger.targetPadId;
                 ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
                 const bw = ctx.measureText(label).width + 12;
                 ctx.beginPath(); ctx.roundRect ? ctx.roundRect(px0 - bw / 2, py0 - 50, bw, 18, 5) : ctx.rect(px0 - bw / 2, py0 - 50, bw, 18);
@@ -836,57 +1434,25 @@ function render() {
                 ctx.fillText(label, px0, py0 - 37);
             } else {
                 ctx.fillStyle = '#fff'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
-                ctx.fillText(`TO PAD ${passenger.targetPadId}`, WORLD.w / 2, 40);
+                const fv = fareValueNow(), T = tune();
+                const frac = fv / (passenger.fare || T.fareStart);
+                ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
+                ctx.fillStyle = frac > 0.6 ? '#7dff9a' : (frac > 0.3 ? '#ffe066' : '#ff6b6b');
+                ctx.fillText((passenger.upPlease ? 'OUT PLEASE  -  WORMHOLE' : `TO PAD ${passenger.targetPadId}`) + `   FARE $${fv}`, WORLD.w / 2, 40);
             }
         }
 
-        // Taxi
-        ctx.save();
-        ctx.translate(taxi.x, taxi.y);
-        ctx.rotate(taxi.angle);
-        // Thrust flame (downward)
-        if (input.thrust && G.fuel > 0 && G.state === 'playing') {
-            const fl = 16 + Math.random() * 12;
-            const g = ctx.createLinearGradient(0, 12, 0, 12 + fl);
-            g.addColorStop(0, 'rgba(180, 255, 255, 0.95)'); g.addColorStop(0.4, 'rgba(0, 200, 255, 0.8)'); g.addColorStop(1, 'rgba(255, 80, 0, 0)');
-            ctx.fillStyle = g;
-            ctx.beginPath(); ctx.moveTo(-7, 11); ctx.lineTo(7, 11); ctx.lineTo(0, 12 + fl); ctx.closePath(); ctx.fill();
+        // Taxi (DeLorean hover car)
+        if (taxi.vx > 8) taxi.face = 1; else if (taxi.vx < -8) taxi.face = -1;
+        drawTaxi(ctx);
+        if (input.thrust && G.fuel > 0 && G.state === 'playing' && Math.random() > 0.5) {
+            const back = -(taxi.face || 1);
+            particles.push({
+                x: taxi.x + back * 24, y: taxi.y + 1 + (Math.random() - 0.5) * 6,
+                vx: back * (60 + Math.random() * 60) - taxi.vx * 0.2, vy: 20 + Math.random() * 40,
+                life: 0.35, max: 0.35, c: Math.random() > 0.5 ? '#bfe6ff' : '#66c8ff', r: 1.5 + Math.random() * 2
+            });
         }
-        // Body
-        ctx.save();
-        ctx.shadowBlur = 14; ctx.shadowColor = '#ffe600';
-        ctx.fillStyle = '#ffe600';
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(-22, -11, 44, 22, 6); else ctx.rect(-22, -11, 44, 22);
-        ctx.fill();
-        ctx.restore();
-        // Stripe
-        ctx.fillStyle = '#000';
-        ctx.fillRect(-22, -2, 44, 4);
-        // Cockpit
-        ctx.fillStyle = '#0ff';
-        ctx.fillRect(0, -8, 15, 16);
-        // Roof sign
-        ctx.fillStyle = '#111'; ctx.fillRect(-9, -17, 18, 6);
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 5px monospace'; ctx.textAlign = 'center'; ctx.fillText('TAXI', 0, -12);
-        // Legs
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(-15, 11); ctx.lineTo(-15, 15); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(15, 11); ctx.lineTo(15, 15); ctx.stroke();
-        // Thrust particles
-        if (input.thrust && G.fuel > 0 && G.state === 'playing') {
-            // Add particles
-            if (Math.random() > 0.5) {
-                particles.push({
-                    x: taxi.x + (Math.random() - 0.5) * 8,
-                    y: taxi.y + 14,
-                    vx: (Math.random() - 0.5) * 30 - taxi.vx * 0.2,
-                    vy: 90 + Math.random() * 60,
-                    life: 0.35, max: 0.35, c: Math.random() > 0.5 ? '#ffaa00' : '#66e0ff', r: 2 + Math.random() * 2
-                });
-            }
-        }
-        ctx.restore();
 
         // Particles & Floating Text
         particles.forEach(p => {
@@ -908,18 +1474,26 @@ function render() {
     if (!inPlay) { ctx.fillStyle = 'rgba(0, 2, 10, 0.82)'; ctx.fillRect(0, 0, cw, ch); }
     
     // HUD
-    if (G.state === 'playing' || G.state === 'paused' || G.state === 'crashed') {
+    if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state)) {
         ctx.fillStyle = '#fff'; ctx.font = '16px monospace'; ctx.textAlign = 'left';
-        ctx.fillText(`LVL ${G.levelIndex + 1} | SCORE ${G.score} | LIVES ${G.lives}`, 20, 40);
-        ctx.fillText(`FARES ${currentLevel.quotaLeft}`, 20, 60);
+        ctx.fillText(`LVL ${G.levelIndex + 1} | CASH $${Math.floor(G.score)} | LIVES ${G.lives}`, 20, 40);
+        const lt = G.levelTime || 0, par = tune().clock;
+        ctx.fillText(`FARES ${currentLevel.faresDone}/${currentLevel.fares}   TIME ${Math.floor(lt / 60)}:${String(Math.floor(lt % 60)).padStart(2, '0')}${par ? ' / ' + Math.floor(par / 60) + ':' + String(Math.floor(par % 60)).padStart(2, '0') : ''}`, 20, 60);
         // Fuel Bar
+        const fmax = G.fuelMax || 100;
         ctx.fillStyle = '#333'; ctx.fillRect(20, 70, 100, 6);
-        ctx.fillStyle = G.fuel < 20 ? '#f00' : '#0f0';
-        ctx.fillRect(20, 70, Math.max(0, G.fuel), 6);
+        ctx.fillStyle = G.fuel < fmax * 0.2 ? '#f00' : '#0f0';
+        ctx.fillRect(20, 70, Math.max(0, 100 * G.fuel / fmax), 6);
+        if (taxi && taxi.landed && taxi.landedPad === 'fuel' && G.state === 'playing') {
+            ctx.fillStyle = '#ffcc55'; ctx.font = '13px monospace';
+            ctx.fillText(G.fuel >= fmax - 0.01 ? 'TANK FULL' : (G.score <= 0 ? 'NO CASH' : 'REFUELLING  $1 / 2 FUEL'), 128, 77);
+        }
     }
 
     // Controls
-    if (G.state === 'playing' || G.state === 'paused' || G.state === 'crashed') {
+    if (['playing', 'paused', 'crashed', 'calibrating'].includes(G.state)) {
+        // Gear Button
+        drawGearButton(ctx);
         // Pause Button
         ctx.beginPath(); ctx.arc(UI.pauseBtn.x, UI.pauseBtn.y, UI.pauseBtn.r, 0, Math.PI * 2);
         ctx.fillStyle = UI.pauseBtn.active ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.1)';
@@ -947,7 +1521,7 @@ function render() {
         drawMenuButton(ctx, cw/2, ch/2, 200, 50, 'START');
         drawMenuButton(ctx, cw/2, ch/2 + 70, 200, 50, 'LEVEL SELECT');
         ctx.font = '14px monospace'; ctx.fillStyle = '#aaa';
-        ctx.fillText('Tilt to steer - Hold THRUST - Land gently', cw/2, ch - 40);
+        ctx.fillText('Tilt to steer - THRUST - GEAR down to land', cw/2, ch - 40);
         if (!Tilt.available) ctx.fillText('Tilt not detected - arrow keys steer', cw/2, ch - 20);
     } else if (G.state === 'levelselect') {
         ctx.save();
@@ -971,7 +1545,11 @@ function render() {
         }
         ctx.restore();
         drawMenuButton(ctx, cw/2, ch - 40, 180, 44, 'BACK');
-    } else if (G.state === 'paused') {
+    } else if (G.state === 'calibrating') {
+        drawCountdown(ctx, cw, ch);
+    }
+    if (G.showStats) drawStats(ctx, cw, ch);
+    if (G.state === 'paused') {
         ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0,0,cw,ch);
         ctx.font = '40px monospace'; ctx.fillText('PAUSED', cw/2, ch/2 - 40);
         drawMenuButton(ctx, cw/2, ch/2 + 20, 150, 50, 'RESUME');
@@ -1009,6 +1587,7 @@ function drawMenuButton(ctx, cx, cy, w, h, text) {
 
 function loop(now) {
     let dt = (now - G.lastTime) / 1000; G.lastTime = now; dt = Math.min(dt, 0.1);
+    tickCalibration(dt);
     if (G.state === 'playing') { G.accumulator += dt; while (G.accumulator >= PHYSICS_STEP) { update(PHYSICS_STEP); G.accumulator -= PHYSICS_STEP; } }
     render(); requestAnimationFrame(loop);
 }
@@ -1019,7 +1598,8 @@ window.SpaceTaxi = {
     get taxi() { return taxi; }, get passenger() { return passenger; }, get currentLevel() { return currentLevel; }, 
     LEVELS,
     setState: (s) => G.state = s, 
-    loadLevel: (i) => { G.levelIndex = i; G.state = 'playing'; initLevel(i); Tilt.calibrate(); }, 
+    loadLevel: (i) => { G.levelIndex = i; G.state = 'playing'; initLevel(i); },
+    beginCalibration, toggleGear: () => toggleGear(), 
     version: G.version 
 };
 requestAnimationFrame(loop);
