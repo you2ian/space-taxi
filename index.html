@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Space Taxi Remake</title>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
+        canvas { display: block; width: 100vw; height: 100dvh; }
+    </style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<script>
+"use strict";
+
+const WORLD = { w: 960, h: 540 };
+const PHYSICS_STEP = 1 / 120;
+
+const G = {
+    state: 'menu', 
+    levelIndex: 0,
+    score: 0,
+    lives: 3,
+    fuel: 100,
+    lastTime: 0,
+    accumulator: 0,
+    fps: 0,
+    version: "0.3.0",
+    crashMsg: "",
+    crashTimer: 0,
+    shake: 0,
+    progress: parseInt(localStorage.getItem('spacetaxi_progress') || '1'),
+    bestScore: parseInt(localStorage.getItem('spacetaxi_bestScore') || '0')
+};
+
+const input = { thrust: false, steer: 0, keys: {} };
+
+const Tilt = {
+    available: false, neutral: 0, calibrated: false, current: 0, lastEventTime: 0,
+    deadzone: 3, maxTilt: 20, smoothing: 0.2,
+    screenTilt(beta, gamma, angle) {
+        let normalizedAngle = angle;
+        if (normalizedAngle === 270 || normalizedAngle === -90) return -beta;
+        if (normalizedAngle === 90) return beta;
+        if (Math.abs(normalizedAngle) === 0) return gamma;
+        if (Math.abs(normalizedAngle) === 90) return -beta;
+        if (Math.abs(normalizedAngle) === 180) return -gamma;
+        if (Math.abs(normalizedAngle) === 270) return beta;
+        return gamma; 
+    },
+    compute(rawTilt) {
+        let diff = rawTilt - this.neutral;
+        if (Math.abs(diff) < this.deadzone) return 0;
+        return Math.max(-1, Math.min(1, diff / this.maxTilt));
+    },
+    feed(beta, gamma, angle) {
+        this.available = true;
+        this.lastEventTime = Date.now();
+        const raw = this.screenTilt(beta, gamma, angle);
+        if (!this.calibrated) { this.neutral = raw; this.calibrated = true; }
+        const target = this.compute(raw);
+        this.current += (target - this.current) * this.smoothing;
+    },
+    calibrate() { this.calibrated = false; },
+    update() { if (this.available && Date.now() - this.lastEventTime > 2000) this.available = false; }
+};
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d', { alpha: false });
+let dpr = window.devicePixelRatio || 1, scale = 1, offsetX = 0, offsetY = 0;
+
+const UI = {
+    thrustBtn: { x: 0, y: 0, r: 0, active: false, id: null },
+    pauseBtn: { x: 0, y: 0, r: 0, active: false, id: null },
+    startBtn: { x: 0, y: 0, w: 200, h: 60 },
+    lvlBtn: { x: 0, y: 0, w: 200, h: 60 }
+};
+
+function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const cw = window.innerWidth, ch = window.innerHeight;
+    canvas.width = cw * dpr; canvas.height = ch * dpr;
+    canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+    scale = Math.min(cw / WORLD.w, ch / WORLD.h);
+    offsetX = (cw - WORLD.w * scale) / 2;
+    offsetY = (ch - WORLD.h * scale) / 2;
+    UI.thrustBtn.r = Math.max(48, ch * 0.11);
+    UI.thrustBtn.x = cw - UI.thrustBtn.r - 24;
+    UI.thrustBtn.y = ch - UI.thrustBtn.r - 20;
+    UI.pauseBtn.r = 30; UI.pauseBtn.x = cw - 40; UI.pauseBtn.y = 40;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function screenToWorld(sx, sy) { return { x: (sx - offsetX) / scale, y: (sy - offsetY) / scale }; }
+
+window.addEventListener('keydown', e => {
+    initAudio();
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+    input.keys[e.code] = true;
+    if (e.code === 'Enter' && G.state === 'menu') startNewGame();
+    if (e.code === 'KeyP' || e.code === 'Escape') {
+        if (G.state === 'playing') G.state = 'paused';
+        else if (G.state === 'paused') G.state = 'playing';
+    }
+});
+window.addEventListener('keyup', e => input.keys[e.code] = false);
+
+let fsTried = false;
+function tryFullscreen() {
+    if (fsTried) return;
+    fsTried = true;
+    try {
+        const el = document.documentElement;
+        if (!document.fullscreenElement && el.requestFullscreen) {
+            const r = el.requestFullscreen({ navigationUI: 'hide' });
+            if (r && r.then) r.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {});
+        }
+    } catch (e) {}
+}
+
+function goMenu() { G.state = 'menu'; UI.thrustBtn.active = false; }
+function inBox(px, py, cx, cy, w, h) { return Math.abs(px - cx) <= w / 2 && Math.abs(py - cy) <= h / 2; }
+
+canvas.addEventListener('pointerdown', e => {
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    initAudio();
+    tryFullscreen();
+    const cw = window.innerWidth, ch = window.innerHeight;
+    if (G.state === 'paused') {
+        if (inBox(px, py, cw/2, ch/2 + 20, 150, 50)) { G.state = 'playing'; return; }
+        if (inBox(px, py, cw/2, ch/2 + 90, 150, 50)) { goMenu(); return; }
+    }
+    if (G.state === 'gameover' || G.state === 'victory') { goMenu(); return; }
+    if (G.state === 'levelselect') {
+        if (inBox(px, py, cw/2, ch - 40, 180, 44)) { G.state = 'menu'; return; }
+    }
+    
+    if (G.state === 'menu') {
+        if (px > (window.innerWidth - 200)/2 && px < (window.innerWidth + 200)/2 && py > window.innerHeight/2 && py < window.innerHeight/2 + 60) startNewGame();
+        else if (px > (window.innerWidth - 200)/2 && px < (window.innerWidth + 200)/2 && py > window.innerHeight/2 + 80 && py < window.innerHeight/2 + 140) G.state = 'levelselect';
+    } else if (G.state === 'levelselect') {
+        const wp = screenToWorld(px, py);
+        const cols = 6, rows = 2, btnW = 130, btnH = 70, pad = 20;
+        const startX = (WORLD.w - (cols * (btnW + pad))) / 2, startY = 100;
+        for(let i=0; i<12; i++) {
+            const r = Math.floor(i/cols), c = i % cols;
+            const bx = startX + c * (btnW + pad), by = startY + r * (btnH + pad);
+            if (wp.x > bx && wp.x < bx + btnW && wp.y > by && wp.y < by + btnH) {
+                if (i < G.progress) { G.levelIndex = i; initLevel(i); G.state = 'playing'; Tilt.calibrate(); }
+                return;
+            }
+        }
+        // back handled above
+    } else {
+        const dxP = px - UI.pauseBtn.x, dyP = py - UI.pauseBtn.y;
+        if (Math.sqrt(dxP*dxP + dyP*dyP) < UI.pauseBtn.r) {
+            UI.pauseBtn.active = true; UI.pauseBtn.id = e.pointerId;
+            if (G.state === 'playing') G.state = 'paused'; else if (G.state === 'paused') G.state = 'playing';
+            return;
+        }
+        const dxT = px - UI.thrustBtn.x, dyT = py - UI.thrustBtn.y;
+        if (Math.sqrt(dxT*dxT + dyT*dyT) < UI.thrustBtn.r) {
+            UI.thrustBtn.active = true; UI.thrustBtn.id = e.pointerId;
+            canvas.setPointerCapture(e.pointerId);
+        }
+    }
+});
+
+canvas.addEventListener('pointermove', e => {
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left, py = e.clientY - rect.top;
+    if (UI.pauseBtn.active && e.pointerId === UI.pauseBtn.id) {
+        const dxP = px - UI.pauseBtn.x, dyP = py - UI.pauseBtn.y;
+        UI.pauseBtn.active = Math.sqrt(dxP*dxP + dyP*dyP) < UI.pauseBtn.r;
+    }
+});
+
+canvas.addEventListener('pointerup', e => {
+    if (e.pointerId === UI.pauseBtn.id) { UI.pauseBtn.active = false; UI.pauseBtn.id = null; }
+    if (e.pointerId === UI.thrustBtn.id) { UI.thrustBtn.active = false; UI.thrustBtn.id = null; }
+});
+
+window.addEventListener('deviceorientation', e => {
+    if (e.beta !== null && e.gamma !== null) {
+        const angle = screen.orientation ? screen.orientation.angle : (window.orientation || 0);
+        Tilt.feed(e.beta, e.gamma, angle);
+    }
+});
+
+function startNewGame() {
+    G.score = 0; G.lives = 3; G.state = 'playing'; Tilt.calibrate(); initLevel(0);
+}
+
+const LEVELS = [
+  { name: "First Flight", quota: 2,
+    spawn: {x: 480, y: 120}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30}],
+    pads: [{id: 1, x: 180, y: 510, w: 70}, {id: 2, x: 560, y: 510, w: 70}, {id: 3, x: 820, y: 510, w: 70}],
+    fuelPad: {x: 360, y: 510}, obstacles: [] },
+
+  { name: "Pillars", quota: 2,
+    spawn: {x: 80, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30},
+             {x: 300, y: 170, w: 40, h: 340}, {x: 620, y: 0, w: 40, h: 340}],
+    pads: [{id: 1, x: 150, y: 510, w: 70}, {id: 2, x: 470, y: 510, w: 70}, {id: 3, x: 820, y: 510, w: 70}],
+    fuelPad: {x: 560, y: 510}, obstacles: [] },
+
+  { name: "Low Ceilings", quota: 2,
+    spawn: {x: 80, y: 250}, exit: {x: 905, y: 420, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30},
+             {x: 0, y: 0, w: 960, h: 30},
+             {x: 250, y: 30, w: 60, h: 250}, {x: 640, y: 230, w: 60, h: 280},
+             {x: 420, y: 330, w: 130, h: 20}],
+    pads: [{id: 1, x: 120, y: 510, w: 70}, {id: 2, x: 485, y: 330, w: 70}, {id: 3, x: 840, y: 510, w: 70}],
+    fuelPad: {x: 300, y: 510}, obstacles: [] },
+
+  { name: "Raised Platforms", quota: 2,
+    spawn: {x: 480, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30},
+             {x: 60, y: 380, w: 150, h: 20}, {x: 330, y: 270, w: 150, h: 20}, {x: 640, y: 180, w: 150, h: 20}],
+    pads: [{id: 1, x: 135, y: 380, w: 70}, {id: 2, x: 405, y: 270, w: 70}, {id: 3, x: 715, y: 180, w: 70}, {id: 4, x: 860, y: 510, w: 70}],
+    fuelPad: {x: 480, y: 510}, obstacles: [] },
+
+  { name: "Narrow Shafts", quota: 3,
+    spawn: {x: 480, y: 60}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30}, {x: 0, y: 0, w: 960, h: 24},
+             {x: 250, y: 24, w: 36, h: 380}, {x: 420, y: 150, w: 36, h: 360},
+             {x: 600, y: 24, w: 36, h: 380}, {x: 770, y: 150, w: 36, h: 360}],
+    pads: [{id: 1, x: 120, y: 510, w: 70}, {id: 2, x: 338, y: 510, w: 70}, {id: 3, x: 528, y: 510, w: 70}, {id: 4, x: 690, y: 510, w: 70}],
+    fuelPad: {x: 870, y: 510}, obstacles: [] },
+
+  { name: "Moving Platforms", quota: 3,
+    spawn: {x: 100, y: 100}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30},
+             {x: 0, y: 400, w: 220, h: 110}, {x: 760, y: 300, w: 200, h: 210}],
+    pads: [{id: 1, x: 110, y: 400, w: 70}, {id: 2, x: 860, y: 300, w: 70}, {id: 3, x: 480, y: 510, w: 70}],
+    fuelPad: {x: 640, y: 510},
+    obstacles: [{type: 'moving', x: 270, y: 360, w: 120, h: 18, targetX: 600, targetY: 360, speed: 60}] },
+
+  { name: "Laser Gates", quota: 3,
+    spawn: {x: 80, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30}, {x: 0, y: 0, w: 960, h: 24},
+             {x: 330, y: 24, w: 30, h: 300}, {x: 330, y: 420, w: 30, h: 90},
+             {x: 640, y: 120, w: 30, h: 390}],
+    pads: [{id: 1, x: 150, y: 510, w: 70}, {id: 2, x: 500, y: 510, w: 70}, {id: 3, x: 820, y: 510, w: 70}],
+    fuelPad: {x: 740, y: 510},
+    obstacles: [
+      {type: 'laser', x1: 345, y1: 324, x2: 345, y2: 420, period: 3, offset: 0},
+      {type: 'laser', x1: 655, y1: 24, x2: 655, y2: 120, period: 3.6, offset: 0.5}] },
+
+  { name: "Rotors", quota: 3,
+    spawn: {x: 60, y: 250}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30}, {x: 0, y: 0, w: 960, h: 24},
+             {x: 300, y: 24, w: 30, h: 200}, {x: 300, y: 330, w: 30, h: 180},
+             {x: 640, y: 24, w: 30, h: 180}, {x: 640, y: 310, w: 30, h: 200},
+             {x: 760, y: 330, w: 130, h: 20}],
+    pads: [{id: 1, x: 140, y: 510, w: 70}, {id: 2, x: 480, y: 510, w: 70}, {id: 3, x: 825, y: 330, w: 70}],
+    fuelPad: {x: 880, y: 510},
+    obstacles: [
+      {type: 'rotor', cx: 315, cy: 277, len: 60, speed: 1.1},
+      {type: 'rotor', cx: 655, cy: 257, len: 60, speed: -1.3}] },
+
+  { name: "Asteroid Belt", quota: 3,
+    spawn: {x: 60, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30},
+             {x: 380, y: 300, w: 200, h: 20}, {x: 0, y: 200, w: 160, h: 20}],
+    pads: [{id: 1, x: 80, y: 200, w: 70}, {id: 2, x: 480, y: 300, w: 70}, {id: 3, x: 850, y: 510, w: 70}, {id: 4, x: 250, y: 510, w: 70}],
+    fuelPad: {x: 560, y: 510},
+    obstacles: [
+      {type: 'asteroid', x: 300, y: 120, r: 26, vx: 70, vy: 45},
+      {type: 'asteroid', x: 700, y: 160, r: 30, vx: -60, vy: 55},
+      {type: 'asteroid', x: 600, y: 420, r: 22, vx: 80, vy: -35}] },
+
+  { name: "Gravity Well", quota: 3,
+    spawn: {x: 60, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30},
+             {x: 200, y: 230, w: 110, h: 280}, {x: 650, y: 230, w: 110, h: 280}],
+    pads: [{id: 1, x: 255, y: 230, w: 70}, {id: 2, x: 705, y: 230, w: 70}, {id: 3, x: 480, y: 510, w: 70}, {id: 4, x: 80, y: 510, w: 70}],
+    fuelPad: {x: 880, y: 510},
+    obstacles: [{type: 'well', x: 480, y: 250, r: 170, strength: 260}] },
+
+  { name: "Solar Wind", quota: 3,
+    spawn: {x: 60, y: 80}, exit: {x: 905, y: 30, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30}, {x: 0, y: 0, w: 960, h: 24},
+             {x: 280, y: 24, w: 40, h: 300}, {x: 640, y: 210, w: 40, h: 300},
+             {x: 440, y: 380, w: 130, h: 20}],
+    pads: [{id: 1, x: 140, y: 510, w: 70}, {id: 2, x: 505, y: 380, w: 70}, {id: 3, x: 840, y: 510, w: 70}],
+    fuelPad: {x: 300, y: 510},
+    obstacles: [
+      {type: 'wind', x: 320, y: 24, w: 320, h: 486, fx: 170, fy: 0},
+      {type: 'wind', x: 680, y: 24, w: 200, h: 486, fx: -120, fy: 0}] },
+
+  { name: "The Gauntlet", quota: 3,
+    spawn: {x: 70, y: 70}, exit: {x: 905, y: 440, w: 40, h: 60},
+    solids: [{x: 0, y: 510, w: 960, h: 30}, {x: 0, y: 0, w: 960, h: 24},
+             {x: 220, y: 24, w: 30, h: 330}, {x: 470, y: 180, w: 30, h: 330},
+             {x: 700, y: 24, w: 30, h: 330},
+             {x: 300, y: 400, w: 130, h: 20}, {x: 560, y: 150, w: 110, h: 20}],
+    pads: [{id: 1, x: 110, y: 510, w: 70}, {id: 2, x: 365, y: 400, w: 70}, {id: 3, x: 615, y: 150, w: 70}, {id: 4, x: 850, y: 510, w: 70}],
+    fuelPad: {x: 590, y: 510},
+    obstacles: [
+      {type: 'laser', x1: 500, y1: 300, x2: 700, y2: 300, period: 3, offset: 0},
+      {type: 'rotor', cx: 800, cy: 250, len: 70, speed: 1.4},
+      {type: 'moving', x: 250, y: 250, w: 100, h: 16, targetX: 250, targetY: 120, speed: 50}] }
+];
+
+let taxi = null, currentLevel = null, passenger = null, floatingTexts = [];
+
+/* ===== Physics, collision, passengers (review fixes) ===== */
+const TAXI_HW = 21;     // half width
+const TAXI_TOP = 12;    // body top above centre
+const LEGS = 15;        // legs bottom below centre
+const SAFE_VY = 75, SAFE_VX = 50;
+let particles = [];
+
+function taxiBox(t) { return { l: t.x - TAXI_HW, r: t.x + TAXI_HW, t: t.y - TAXI_TOP, b: t.y + LEGS }; }
+function overlap(a, s) { return a.l < s.x + s.w && a.r > s.x && a.t < s.y + s.h && a.b > s.y; }
+
+function initLevel(idx) {
+    currentLevel = JSON.parse(JSON.stringify(LEVELS[idx]));
+    G.levelIndex = idx; G.fuel = 100; G.crashTimer = 0; G.shake = 0;
+    G.levelStartScore = G.levelStartScore === undefined ? G.score : G.score;
+    const sp = currentLevel.spawn || currentLevel.taxi;
+    taxi = { x: sp.x, y: sp.y, vx: 0, vy: 0, w: 44, h: 22, angle: 0, landed: false, landedPad: null, onMover: null };
+    currentLevel.quotaLeft = currentLevel.quota;
+    currentLevel.exitOpen = false;
+    particles = []; floatingTexts = [];
+    currentLevel.obstacles.forEach(obs => {
+        if (obs.type === 'moving') { obs.curX = obs.x; obs.curY = obs.y; obs.dir = 1; obs.px = obs.x; obs.py = obs.y; }
+        if (obs.type === 'laser') { obs.timer = (obs.offset || 0) * (obs.period || 3); obs.active = false; }
+        if (obs.type === 'rotor') { obs.angle = obs.angle || 0; }
+    });
+    spawnPassenger();
+}
+
+function spawnPassenger() {
+    const pads = currentLevel.pads;
+    if (pads.length < 2) { passenger = null; return; }
+    const aIdx = Math.floor(Math.random() * pads.length);
+    let bIdx = Math.floor(Math.random() * pads.length);
+    while (aIdx === bIdx) bIdx = Math.floor(Math.random() * pads.length);
+    const padA = pads[aIdx], padB = pads[bIdx];
+    passenger = { startPadId: padA.id, targetPadId: padB.id, padX: padA.x, padY: padA.y, appearedAt: G.gameTime || 0, fare: 100, tip: 60, state: 'waiting' };
+}
+
+function padUnderTaxi(surfaceY) {
+    // returns pad (numbered or fuel) whose top is this surface and which supports the taxi centre
+    const all = currentLevel.pads.map(p => ({ p, fuel: false }));
+    if (currentLevel.fuelPad) all.push({ p: currentLevel.fuelPad, fuel: true });
+    for (const { p, fuel } of all) {
+        const w = p.w || 70;
+        if (Math.abs(p.y - surfaceY) < 3 && taxi.x > p.x - w / 2 - 6 && taxi.x < p.x + w / 2 + 6) return { pad: p, fuel };
+    }
+    return null;
+}
+
+function landOn(pad, fuel, surfaceY) {
+    taxi.y = surfaceY - LEGS;
+    taxi.vy = 0; taxi.vx = 0;
+    if (!taxi.landed) {
+        taxi.landed = true;
+        onTouchdown(pad, fuel);
+    }
+    taxi.landedPad = fuel ? 'fuel' : pad.id;
+    if (fuel) G.fuel = Math.min(100, G.fuel + 45 * PHYSICS_STEP);
+}
+
+function onTouchdown(pad, fuel) {
+    if (fuel || !passenger) return;
+    if (passenger.state === 'waiting' && passenger.startPadId === pad.id) {
+        passenger.state = 'aboard';
+        sfx('pickup');
+        floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: 'TO PAD ' + passenger.targetPadId, life: 1.5 });
+    } else if (passenger.state === 'aboard' && passenger.targetPadId === pad.id) {
+        const elapsed = (G.gameTime || 0) - passenger.appearedAt;
+        const tip = Math.max(0, passenger.tip - elapsed * 1.5);
+        const total = Math.floor(passenger.fare + tip);
+        G.score += total;
+        sfx('fare');
+        floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: '+$' + total, life: 1.8 });
+        passenger = null;
+        currentLevel.quotaLeft--;
+        if (currentLevel.quotaLeft <= 0) currentLevel.exitOpen = true; else spawnPassenger();
+    }
+}
+
+function resolveSolid(s, prevBottom, isMover) {
+    const a = taxiBox(taxi);
+    if (!overlap(a, s)) return;
+    const fromAbove = prevBottom <= s.y + 6 && taxi.vy >= -1;
+    if (fromAbove) {
+        const hit = padUnderTaxi(s.y);
+        const slow = taxi.vy < SAFE_VY && Math.abs(taxi.vx) < SAFE_VX;
+        if (hit && slow) { landOn(hit.pad, hit.fuel, s.y); if (isMover) taxi.onMover = s; return; }
+        if (hit && !slow) { crash(taxi.vy >= SAFE_VY ? 'TOO FAST' : 'TOO FAST SIDEWAYS'); return; }
+        if (isMover && slow) { taxi.y = s.y - LEGS; taxi.vy = 0; taxi.vx = 0; taxi.landed = true; taxi.onMover = s; return; }
+        crash(isMover ? 'HIT PLATFORM' : 'LANDED OFF PAD');
+        return;
+    }
+    crash('HIT WALL');
+}
+
+function segDist(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1, dy = y2 - y1;
+    const l2 = dx * dx + dy * dy || 1;
+    let t = ((px - x1) * dx + (py - y1) * dy) / l2;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+function segHitsTaxi(x1, y1, x2, y2, pad) {
+    const a = taxiBox(taxi);
+    const r = { x: a.l - pad, y: a.t - pad, w: a.r - a.l + pad * 2, h: a.b - a.t + pad * 2 };
+    // sample along segment
+    const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 4) || 1;
+    for (let i = 0; i <= n; i++) {
+        const x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n;
+        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
+    }
+    return false;
+}
+
+function burst(x, y, n, colors, speed) {
+    for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, s = Math.random() * speed;
+        particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random() * 0.6, max: 1.1, c: colors[i % colors.length], r: 1.5 + Math.random() * 2.5 });
+    }
+}
+
+function update(dt) {
+    if (G.state !== 'playing') return;
+    G.gameTime = (G.gameTime || 0) + dt;
+    if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
+
+    input.thrust = !!(input.keys['Space'] || input.keys['ArrowUp'] || UI.thrustBtn.active);
+    let steer = 0;
+    if (input.keys['ArrowLeft']) steer -= 1;
+    if (input.keys['ArrowRight']) steer += 1;
+    if (steer === 0 && Tilt.available) steer = Tilt.current;
+    input.steer = steer;
+
+    const gravity = 150, thrustAcc = 340, steerAcc = 280;
+
+    // moving obstacles first
+    currentLevel.obstacles.forEach(obs => {
+        if (obs.type === 'moving') {
+            obs.px = obs.curX; obs.py = obs.curY;
+            const dx = obs.targetX - obs.x, dy = obs.targetY - obs.y;
+            const len = Math.hypot(dx, dy) || 1;
+            const stepLen = obs.speed * dt * obs.dir;
+            obs.travel = (obs.travel || 0) + stepLen;
+            if (obs.travel >= len) { obs.travel = len; obs.dir = -1; }
+            if (obs.travel <= 0) { obs.travel = 0; obs.dir = 1; }
+            obs.curX = obs.x + dx * obs.travel / len;
+            obs.curY = obs.y + dy * obs.travel / len;
+        } else if (obs.type === 'laser') {
+            obs.timer += dt;
+            const ph = (obs.timer / (obs.period || 3)) % 1;
+            obs.active = ph < 0.5;
+        } else if (obs.type === 'rotor') {
+            obs.angle += obs.speed * dt * 1.0 * (Math.abs(obs.speed) > 0.3 ? 1 : 60);
+        } else if (obs.type === 'asteroid') {
+            obs.x += obs.vx * dt; obs.y += obs.vy * dt;
+            if (obs.x - obs.r < 0) { obs.x = obs.r; obs.vx = Math.abs(obs.vx); }
+            if (obs.x + obs.r > WORLD.w) { obs.x = WORLD.w - obs.r; obs.vx = -Math.abs(obs.vx); }
+            if (obs.y - obs.r < 0) { obs.y = obs.r; obs.vy = Math.abs(obs.vy); }
+            if (obs.y + obs.r > 510) { obs.y = 510 - obs.r; obs.vy = -Math.abs(obs.vy); }
+        }
+    });
+
+    const wasLanded = taxi.landed;
+    if (wasLanded && taxi.onMover) {
+        taxi.x += taxi.onMover.curX - taxi.onMover.px;
+        taxi.y += taxi.onMover.curY - taxi.onMover.py;
+    }
+    if (wasLanded && !input.thrust) {
+        // stay parked
+        taxi.vx = 0; taxi.vy = 0;
+        if (taxi.landedPad === 'fuel') G.fuel = Math.min(100, G.fuel + 45 * dt);
+    } else {
+        if (wasLanded && input.thrust) { taxi.landed = false; taxi.onMover = null; taxi.landedPad = null; }
+        const thrusting = input.thrust && G.fuel > 0;
+        if (thrusting) { sfx('thrust'); taxi.vy -= thrustAcc * dt; G.fuel = Math.max(0, G.fuel - 6 * dt); }
+        taxi.vy += gravity * dt;
+        taxi.vx += steer * steerAcc * dt;
+        taxi.vx *= Math.pow(0.35, dt);   // light horizontal drag
+        taxi.vx = Math.max(-260, Math.min(260, taxi.vx));
+        taxi.vy = Math.max(-240, Math.min(320, taxi.vy));
+
+        currentLevel.obstacles.forEach(obs => {
+            if (obs.type === 'well') {
+                const dx = obs.x - taxi.x, dy = obs.y - taxi.y, d = Math.hypot(dx, dy);
+                if (d < obs.r && d > 1) { const f = obs.strength * (1 - d / obs.r) + obs.strength * 0.3; taxi.vx += dx / d * f * dt; taxi.vy += dy / d * f * dt; }
+            } else if (obs.type === 'wind') {
+                if (taxi.x > obs.x && taxi.x < obs.x + obs.w && taxi.y > obs.y && taxi.y < obs.y + obs.h) { taxi.vx += (obs.fx || 0) * dt; taxi.vy += (obs.fy || 0) * dt; }
+            }
+        });
+
+        const prevBottom = taxi.y + LEGS;
+        taxi.x += taxi.vx * dt; taxi.y += taxi.vy * dt;
+        taxi.landed = false; taxi.onMover = null;
+
+        if (currentLevel.wrap) {
+            if (taxi.x < -TAXI_HW) taxi.x = WORLD.w + TAXI_HW;
+            if (taxi.x > WORLD.w + TAXI_HW) taxi.x = -TAXI_HW;
+        } else if (taxi.x - TAXI_HW < 0 || taxi.x + TAXI_HW > WORLD.w) crash('HIT WALL');
+        if (taxi.y - TAXI_TOP < 0) { taxi.y = TAXI_TOP; if (taxi.vy < -SAFE_VY) crash('HIT CEILING'); else taxi.vy = 0; }
+        if (taxi.y > WORLD.h + 40) crash('OUT OF BOUNDS');
+
+        currentLevel.solids.forEach(s => resolveSolid(s, prevBottom, false));
+        currentLevel.obstacles.forEach(obs => {
+            if (obs.type === 'moving') resolveSolid({ x: obs.curX, y: obs.curY, w: obs.w, h: obs.h, mover: obs }, prevBottom, true);
+            if (taxi.onMover && obs.type === 'moving') taxi.onMover = obs;
+        });
+    }
+    taxi.angle += (Math.max(-0.18, Math.min(0.18, taxi.vx / 400)) - taxi.angle) * 0.1;
+
+    // hazards
+    currentLevel.obstacles.forEach(obs => {
+        if (obs.type === 'laser' && obs.active) {
+            if (segHitsTaxi(obs.x1, obs.y1, obs.x2, obs.y2, 2)) crash('HIT LASER');
+        } else if (obs.type === 'rotor') {
+            const c = Math.cos(obs.angle) * obs.len, s = Math.sin(obs.angle) * obs.len;
+            if (segHitsTaxi(obs.cx - c, obs.cy - s, obs.cx + c, obs.cy + s, 5)) crash('HIT ROTOR');
+        } else if (obs.type === 'asteroid') {
+            if (segDist(obs.x, obs.y, taxi.x, taxi.y - 4, taxi.x, taxi.y + 4) < obs.r + 16) crash('HIT ASTEROID');
+        } else if (obs.type === 'well') {
+            if (Math.hypot(obs.x - taxi.x, obs.y - taxi.y) < 24) crash('GRAVITY WELL');
+        }
+    });
+
+    // exit
+    if (currentLevel.exitOpen) {
+        const ex = currentLevel.exit, a = taxiBox(taxi);
+        if (a.r > ex.x && a.l < ex.x + ex.w && a.b > ex.y && a.t < ex.y + ex.h) completeLevel();
+    }
+
+    for (let i = floatingTexts.length - 1; i >= 0; i--) { const ft = floatingTexts[i]; ft.y -= 30 * dt; ft.life -= dt; if (ft.life <= 0) floatingTexts.splice(i, 1); }
+    for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; p.life -= dt; if (p.life <= 0) particles.splice(i, 1); }
+    Tilt.update();
+}
+
+function crash(reason) {
+    if (G.state !== 'playing') return;
+    G.crashMsg = reason; G.shake = 16; G.lives--;
+    burst(taxi.x, taxi.y, 40, ['#ffb347', '#ff5e3a', '#fff3b0', '#ff2e63'], 220);
+    if (typeof sfx === 'function') sfx('crash');
+    if (G.lives <= 0) { G.state = 'gameover'; }
+    else {
+        G.state = 'crashed';
+        setTimeout(() => { if (G.state === 'crashed') { G.score = G.levelStartScore || 0; initLevel(G.levelIndex); G.state = 'playing'; } }, 1500);
+    }
+}
+
+function completeLevel() {
+    if (G.state !== 'playing') return;
+    G.score += 250;
+    sfx('complete');
+    if (G.score > G.bestScore) { G.bestScore = G.score; try { localStorage.setItem('spacetaxi_bestScore', G.bestScore); } catch (e) {} }
+    const next = G.levelIndex + 1;
+    if (next + 1 > G.progress) { G.progress = Math.min(LEVELS.length, next + 1); try { localStorage.setItem('spacetaxi_progress', G.progress); } catch (e) {} }
+    if (next >= LEVELS.length) { G.state = 'victory'; return; }
+    G.levelStartScore = G.score;
+    G.pendingLevel = next;
+    G.state = 'levelcomplete';
+    setTimeout(() => { if (G.state === 'levelcomplete') { initLevel(G.pendingLevel); G.state = 'playing'; } }, 1800);
+}
+
+let audioCtx = null;
+let lastSfxTime = {};
+
+function initAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function sfx(name) {
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    
+    const now = audioCtx.currentTime;
+    if (name === 'thrust') {
+        // Throttle rapid thrust sounds
+        if (now - (lastSfxTime['thrust'] || 0) < 0.05) return;
+        lastSfxTime['thrust'] = now;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(40 + Math.random() * 20, now);
+        osc.frequency.exponentialRampToValueAtTime(20, now + 0.1);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.1);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(now + 0.1);
+        return;
+    }
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    
+    if (name === 'pickup' || name === 'fare') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(440, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.1);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.2);
+    } else if (name === 'crash' || name === 'gameover') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(100, now);
+        osc.frequency.linearRampToValueAtTime(20, now + 0.5);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.5);
+    } else if (name === 'complete' || name === 'victory') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523, now);
+        osc.frequency.exponentialRampToValueAtTime(1046, now + 0.3);
+        gain.gain.setValueAtTime(0.1, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.3);
+    } else if (name === 'tap') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(800, now);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.05);
+    }
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(now + 0.5);
+}
+
+function drawStarfield(ctx, time, vx, vy) {
+    const layers = [
+        { count: 100, speed: 0.1, size: 1, color: '#fff' },
+        { count: 50, speed: 0.3, size: 1.5, color: '#aaf' },
+        { count: 20, speed: 0.6, size: 2, color: '#fff' }
+    ];
+    layers.forEach((layer, i) => {
+        ctx.fillStyle = layer.color;
+        // Use a deterministic pseudo-random seed based on layer index for stars
+        for (let s = 0; s < layer.count; s++) {
+            const seed = (s * 12345 + i * 6789) % 1000;
+            const sx = (seed % 1000) / 1000 * (canvas.width / dpr);
+            const sy = ((seed * 1.5 % 1000) / 1000) * (canvas.height / dpr) + performance.now() / 1000 * layer.speed * 6;
+            const driftX = (vx * layer.speed * 10) % canvas.width;
+            const driftY = (vy * layer.speed * 10) % canvas.height;
+            ctx.beginPath();
+            ctx.arc((sx + driftX + canvas.width) % (canvas.width / dpr), (sy + driftY + canvas.height / dpr) % (canvas.height / dpr), layer.size, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    });
+}
+
+function drawNeonRect(ctx, x, y, w, h, color, glow = 10) {
+    ctx.save();
+    ctx.shadowBlur = glow;
+    ctx.shadowColor = color;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, w, h);
+    ctx.restore();
+}
+
+function render() {
+    const cw = canvas.width / dpr, ch = canvas.height / dpr;
+    
+    // 1. Clear entire canvas in device pixels to fix the red-band bug
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Background: Deep space gradient + Stars
+    const bgGrad = ctx.createRadialGradient(cw/2, ch/2, 0, cw/2, ch/2, Math.max(cw, ch));
+    bgGrad.addColorStop(0, '#000510');
+    bgGrad.addColorStop(1, '#000');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, cw, ch);
+    
+    // Parallax stars based on taxi velocity
+    drawStarfield(ctx, 0, taxi ? taxi.vx : 0, taxi ? taxi.vy : 0);
+
+    ctx.save();
+    if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(scale, scale);
+
+    // World bounds
+    ctx.fillStyle = '#020205';
+    ctx.fillRect(0, 0, WORLD.w, WORLD.h);
+
+    const inPlay = ['playing', 'paused', 'crashed', 'levelcomplete'].includes(G.state);
+    if (currentLevel && inPlay) {
+        // Solids with neon edges
+        currentLevel.solids.forEach(s => {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(s.x, s.y, s.w, s.h);
+            ctx.save();
+            ctx.shadowBlur = 12; ctx.shadowColor = '#00e5ff';
+            ctx.strokeStyle = 'rgba(0, 229, 255, 0.85)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(s.x + 1, s.y + 1, s.w - 2, s.h - 2);
+            ctx.restore();
+            ctx.fillStyle = 'rgba(0, 229, 255, 0.06)';
+            for (let gx = s.x + 24; gx < s.x + s.w - 4; gx += 24) ctx.fillRect(gx, s.y + 3, 1, s.h - 6);
+        });
+
+        // Pads
+        currentLevel.pads.forEach(p => {
+            const isFuel = p === currentLevel.fuelPad;
+            ctx.fillStyle = isFuel ? '#443300' : '#002200';
+            ctx.fillRect(p.x - 40, p.y - 5, 80, 10);
+            ctx.strokeStyle = isFuel ? '#ffaa00' : '#00ff00';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(p.x - 40, p.y - 5, 80, 10);
+            
+            ctx.fillStyle = isFuel ? '#ffaa00' : '#00ff00';
+            ctx.font = 'bold 12px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(isFuel ? 'FUEL' : `PAD ${p.id}`, p.x, p.y + 4);
+
+            // Pulse rings
+            if (passenger && passenger.state === 'waiting' && passenger.startPadId === p.id) {
+                const pulse = (Math.sin(Date.now() / 200) + 1) / 2;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 30 + pulse * 10, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(0, 255, 0, ${0.5 - pulse * 0.5})`;
+                ctx.stroke();
+            }
+            if (passenger && passenger.state === 'aboard' && passenger.targetPadId === p.id) {
+                const pulse = (Math.sin(Date.now() / 200) + 1) / 2;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 30 + pulse * 10, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(0, 255, 255, ${0.5 - pulse * 0.5})`;
+                ctx.stroke();
+            }
+        });
+
+        // Fuel Pad
+        const fp = currentLevel.fuelPad;
+        ctx.save();
+        ctx.fillStyle = '#3a2600'; ctx.fillRect(fp.x - 35, fp.y - 6, 70, 8);
+        ctx.shadowBlur = 10; ctx.shadowColor = '#ffaa00';
+        ctx.strokeStyle = '#ffaa00'; ctx.lineWidth = 2; ctx.strokeRect(fp.x - 35, fp.y - 6, 70, 8);
+        ctx.restore();
+        ctx.fillStyle = '#ffcc55'; ctx.font = 'bold 11px monospace'; ctx.textAlign = 'center';
+        ctx.fillText('FUEL', fp.x, fp.y + 1);
+
+        // Exit
+        const ex = currentLevel.exit;
+        if (currentLevel.exitOpen) {
+            drawNeonRect(ctx, ex.x, ex.y, ex.w, ex.h, '#0ff', 15);
+        } else {
+            drawNeonRect(ctx, ex.x, ex.y, ex.w, ex.h, '#444', 0);
+            ctx.fillStyle = '#444';
+            ctx.font = '12px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText("EXIT", ex.x + ex.w / 2, ex.y + ex.h / 2 + 5);
+        }
+
+        // Obstacles
+        currentLevel.obstacles.forEach(obs => {
+            if (obs.type === 'moving') {
+                ctx.fillStyle = '#220022';
+                ctx.fillRect(obs.curX, obs.curY, obs.w, obs.h);
+                drawNeonRect(ctx, obs.curX, obs.curY, obs.w, obs.h, '#f0f', 5);
+            } else if (obs.type === 'laser') {
+                if (obs.active) {
+                    ctx.strokeStyle = '#f00';
+                    ctx.lineWidth = 4;
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = '#f00';
+                    ctx.beginPath(); ctx.moveTo(obs.x1, obs.y1); ctx.lineTo(obs.x2, obs.y2); ctx.stroke();
+                    ctx.shadowBlur = 0;
+                } else {
+                    ctx.setLineDash([5, 5]);
+                    ctx.strokeStyle = 'rgba(255,0,0,0.2)';
+                    ctx.beginPath(); ctx.moveTo(obs.x1, obs.y1); ctx.lineTo(obs.x2, obs.y2); ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            } else if (obs.type === 'rotor') {
+                ctx.save();
+                ctx.translate(obs.cx, obs.cy);
+                ctx.rotate(obs.angle);
+                ctx.fillStyle = '#f00';
+                ctx.shadowBlur = 10; ctx.shadowColor = '#f00';
+                ctx.fillRect(-obs.len, -3, obs.len * 2, 6);
+                ctx.shadowBlur = 0;
+                ctx.restore();
+                ctx.fillStyle = '#fff';
+                ctx.beginPath(); ctx.arc(obs.cx, obs.cy, 8, 0, Math.PI*2); ctx.fill();
+            } else if (obs.type === 'asteroid') {
+                ctx.fillStyle = '#333';
+                ctx.beginPath();
+                if (obs.poly) {
+                    ctx.moveTo(obs.poly[0].x, obs.poly[0].y);
+                    obs.poly.forEach(p => ctx.lineTo(p.x, p.y));
+                } else {
+                    ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+                }
+                ctx.closePath(); ctx.fill();
+                ctx.strokeStyle = '#555'; ctx.stroke();
+            } else if (obs.type === 'well') {
+                const g = ctx.createRadialGradient(obs.x, obs.y, 0, obs.x, obs.y, obs.r);
+                g.addColorStop(0, 'rgba(138, 43, 226, 0.8)');
+                g.addColorStop(1, 'transparent');
+                ctx.fillStyle = g;
+                ctx.beginPath(); ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2); ctx.fill();
+            } else if (obs.type === 'wind') {
+                ctx.strokeStyle = 'rgba(0, 255, 255, 0.2)';
+                ctx.lineWidth = 2;
+                for(let i=0; i<5; i++) {
+                    const ox = obs.x + (Math.sin(Date.now()/200 + i)*10);
+                    ctx.beginPath(); ctx.moveTo(ox, obs.y); ctx.lineTo(ox + obs.w, obs.y + 20); ctx.stroke();
+                }
+            }
+        });
+
+        // Passenger
+        if (passenger) {
+            if (passenger.state === 'waiting') {
+                const px0 = passenger.padX, py0 = passenger.padY;
+                ctx.fillStyle = '#ff7ad9';
+                ctx.beginPath(); ctx.arc(px0, py0 - 22, 5, 0, Math.PI * 2); ctx.fill();
+                ctx.fillRect(px0 - 4, py0 - 16, 8, 11);
+                ctx.fillStyle = '#ffffff';
+                const label = 'PAD ' + passenger.targetPadId;
+                ctx.font = 'bold 12px monospace'; ctx.textAlign = 'center';
+                const bw = ctx.measureText(label).width + 12;
+                ctx.beginPath(); ctx.roundRect ? ctx.roundRect(px0 - bw / 2, py0 - 50, bw, 18, 5) : ctx.rect(px0 - bw / 2, py0 - 50, bw, 18);
+                ctx.fill();
+                ctx.beginPath(); ctx.moveTo(px0 - 4, py0 - 32); ctx.lineTo(px0 + 4, py0 - 32); ctx.lineTo(px0, py0 - 27); ctx.fill();
+                ctx.fillStyle = '#000';
+                ctx.fillText(label, px0, py0 - 37);
+            } else {
+                ctx.fillStyle = '#fff'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'center';
+                ctx.fillText(`TO PAD ${passenger.targetPadId}`, WORLD.w / 2, 40);
+            }
+        }
+
+        // Taxi
+        ctx.save();
+        ctx.translate(taxi.x, taxi.y);
+        ctx.rotate(taxi.angle);
+        // Thrust flame (downward)
+        if (input.thrust && G.fuel > 0 && G.state === 'playing') {
+            const fl = 16 + Math.random() * 12;
+            const g = ctx.createLinearGradient(0, 12, 0, 12 + fl);
+            g.addColorStop(0, 'rgba(180, 255, 255, 0.95)'); g.addColorStop(0.4, 'rgba(0, 200, 255, 0.8)'); g.addColorStop(1, 'rgba(255, 80, 0, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.moveTo(-7, 11); ctx.lineTo(7, 11); ctx.lineTo(0, 12 + fl); ctx.closePath(); ctx.fill();
+        }
+        // Body
+        ctx.save();
+        ctx.shadowBlur = 14; ctx.shadowColor = '#ffe600';
+        ctx.fillStyle = '#ffe600';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(-22, -11, 44, 22, 6); else ctx.rect(-22, -11, 44, 22);
+        ctx.fill();
+        ctx.restore();
+        // Stripe
+        ctx.fillStyle = '#000';
+        ctx.fillRect(-22, -2, 44, 4);
+        // Cockpit
+        ctx.fillStyle = '#0ff';
+        ctx.fillRect(0, -8, 15, 16);
+        // Roof sign
+        ctx.fillStyle = '#111'; ctx.fillRect(-9, -17, 18, 6);
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 5px monospace'; ctx.textAlign = 'center'; ctx.fillText('TAXI', 0, -12);
+        // Legs
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-15, 11); ctx.lineTo(-15, 15); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(15, 11); ctx.lineTo(15, 15); ctx.stroke();
+        // Thrust particles
+        if (input.thrust && G.fuel > 0 && G.state === 'playing') {
+            // Add particles
+            if (Math.random() > 0.5) {
+                particles.push({
+                    x: taxi.x + (Math.random() - 0.5) * 8,
+                    y: taxi.y + 14,
+                    vx: (Math.random() - 0.5) * 30 - taxi.vx * 0.2,
+                    vy: 90 + Math.random() * 60,
+                    life: 0.35, max: 0.35, c: Math.random() > 0.5 ? '#ffaa00' : '#66e0ff', r: 2 + Math.random() * 2
+                });
+            }
+        }
+        ctx.restore();
+
+        // Particles & Floating Text
+        particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.c;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+        floatingTexts.forEach(ft => {
+            ctx.fillStyle = `rgba(255,255,255,${ft.life})`;
+            ctx.font = '20px monospace';
+            ctx.fillText(ft.text, ft.x, ft.y);
+        });
+    }
+    ctx.restore();
+
+    // UI Overlay (CSS Pixels)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!inPlay) { ctx.fillStyle = 'rgba(0, 2, 10, 0.82)'; ctx.fillRect(0, 0, cw, ch); }
+    
+    // HUD
+    if (G.state === 'playing' || G.state === 'paused' || G.state === 'crashed') {
+        ctx.fillStyle = '#fff'; ctx.font = '16px monospace'; ctx.textAlign = 'left';
+        ctx.fillText(`LVL ${G.levelIndex + 1} | SCORE ${G.score} | LIVES ${G.lives}`, 20, 40);
+        ctx.fillText(`FARES ${currentLevel.quotaLeft}`, 20, 60);
+        // Fuel Bar
+        ctx.fillStyle = '#333'; ctx.fillRect(20, 70, 100, 6);
+        ctx.fillStyle = G.fuel < 20 ? '#f00' : '#0f0';
+        ctx.fillRect(20, 70, Math.max(0, G.fuel), 6);
+    }
+
+    // Controls
+    if (G.state === 'playing' || G.state === 'paused' || G.state === 'crashed') {
+        // Pause Button
+        ctx.beginPath(); ctx.arc(UI.pauseBtn.x, UI.pauseBtn.y, UI.pauseBtn.r, 0, Math.PI * 2);
+        ctx.fillStyle = UI.pauseBtn.active ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.1)';
+        ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
+        {
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(UI.pauseBtn.x - 9, UI.pauseBtn.y - 10, 6, 20);
+            ctx.fillRect(UI.pauseBtn.x + 3, UI.pauseBtn.y - 10, 6, 20);
+        }
+        // Thrust Button
+        ctx.beginPath(); ctx.arc(UI.thrustBtn.x, UI.thrustBtn.y, UI.thrustBtn.r, 0, Math.PI * 2);
+        ctx.fillStyle = UI.thrustBtn.active ? 'rgba(255,100,0,0.5)' : 'rgba(255,255,255,0.1)';
+        ctx.fill(); ctx.strokeStyle = '#fff'; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 16px monospace'; ctx.textAlign = 'center';
+        ctx.fillText("THRUST", UI.thrustBtn.x, UI.thrustBtn.y + 6);
+    }
+
+    // Screens
+    ctx.textAlign = 'center';
+    if (G.state === 'menu') {
+        ctx.font = '50px monospace'; ctx.shadowBlur = 15; ctx.shadowColor = '#0ff';
+        ctx.fillText('SPACE TAXI', cw/2, ch/2 - 60);
+        ctx.shadowBlur = 0;
+        // Buttons
+        drawMenuButton(ctx, cw/2, ch/2, 200, 50, 'START');
+        drawMenuButton(ctx, cw/2, ch/2 + 70, 200, 50, 'LEVEL SELECT');
+        ctx.font = '14px monospace'; ctx.fillStyle = '#aaa';
+        ctx.fillText('Tilt to steer - Hold THRUST - Land gently', cw/2, ch - 40);
+        if (!Tilt.available) ctx.fillText('Tilt not detected - arrow keys steer', cw/2, ch - 20);
+    } else if (G.state === 'levelselect') {
+        ctx.save();
+        ctx.translate(offsetX, offsetY); ctx.scale(scale, scale);
+        ctx.font = '40px monospace'; ctx.fillStyle = '#fff'; ctx.fillText('LEVEL SELECT', WORLD.w/2, 70);
+        const cols = 6, btnW = 130, btnH = 70, pad = 20;
+        const startX = (WORLD.w - (cols * (btnW + pad))) / 2, startY = 100;
+        for(let i=0; i<12; i++) {
+            const r = Math.floor(i/cols), c = i % cols;
+            const bx = startX + c * (btnW + pad), by = startY + r * (btnH + pad);
+            const locked = i >= G.progress;
+            ctx.fillStyle = locked ? '#111' : '#222';
+            ctx.strokeStyle = locked ? '#333' : '#0ff';
+            ctx.lineWidth = 2;
+            ctx.fillRect(bx, by, btnW, btnH);
+            ctx.strokeRect(bx, by, btnW, btnH);
+            ctx.fillStyle = locked ? '#444' : '#fff';
+            ctx.font = 'bold 18px monospace';
+            ctx.fillText(locked ? 'LOCKED' : `LEVEL ${i+1}`, bx + btnW/2, by + btnH/2 - 4);
+            if (!locked) { ctx.font = '12px monospace'; ctx.fillStyle = '#9ff'; ctx.fillText(LEVELS[i].name, bx + btnW/2, by + btnH/2 + 18); }
+        }
+        ctx.restore();
+        drawMenuButton(ctx, cw/2, ch - 40, 180, 44, 'BACK');
+    } else if (G.state === 'paused') {
+        ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0,0,cw,ch);
+        ctx.font = '40px monospace'; ctx.fillText('PAUSED', cw/2, ch/2 - 40);
+        drawMenuButton(ctx, cw/2, ch/2 + 20, 150, 50, 'RESUME');
+        drawMenuButton(ctx, cw/2, ch/2 + 90, 150, 50, 'MENU');
+    } else if (G.state === 'crashed') {
+        ctx.fillStyle = 'rgba(255,0,0,0.3)'; ctx.fillRect(0,0,cw,ch);
+        ctx.font = '40px monospace'; ctx.fillText('CRASHED!', cw/2, ch/2 - 20);
+        ctx.font = '20px monospace'; ctx.fillText(G.crashMsg, cw/2, ch/2 + 30);
+    } else if (G.state === 'gameover') {
+        ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fillRect(0,0,cw,ch);
+        ctx.font = '50px monospace'; ctx.fillText('GAME OVER', cw/2, ch/2 - 20);
+        ctx.font = '20px monospace'; ctx.fillText(`SCORE: ${G.score} | BEST: ${G.bestScore}`, cw/2, ch/2 + 30);
+        ctx.font = '16px monospace'; ctx.fillText('TAP TO MENU', cw/2, ch/2 + 80);
+    } else if (G.state === 'levelcomplete') {
+        ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0,0,cw,ch);
+        ctx.font = '44px monospace'; ctx.fillStyle = '#0f0'; ctx.fillText('LEVEL ' + (G.levelIndex + 1) + ' COMPLETE', cw/2, ch/2);
+    } else if (G.state === 'victory') {
+        ctx.fillStyle = 'rgba(0,40,0,0.8)'; ctx.fillRect(0,0,cw,ch);
+        ctx.font = '50px monospace'; ctx.fillStyle = '#0f0'; ctx.fillText('ALL LEVELS COMPLETE!', cw/2, ch/2 - 10); ctx.font = '20px monospace'; ctx.fillStyle = '#fff'; ctx.fillText('SCORE: ' + G.score + '  -  TAP FOR MENU', cw/2, ch/2 + 40);
+    }
+}
+
+function drawMenuButton(ctx, cx, cy, w, h, text) {
+    ctx.save();
+    ctx.translate(cx - w/2, cy - h/2);
+    ctx.strokeStyle = '#0ff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(0, 0, w, h);
+    ctx.fillStyle = '#fff';
+    ctx.font = '20px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(text, w/2, h/2 + 7);
+    ctx.restore();
+}
+
+function loop(now) {
+    let dt = (now - G.lastTime) / 1000; G.lastTime = now; dt = Math.min(dt, 0.1);
+    if (G.state === 'playing') { G.accumulator += dt; while (G.accumulator >= PHYSICS_STEP) { update(PHYSICS_STEP); G.accumulator -= PHYSICS_STEP; } }
+    render(); requestAnimationFrame(loop);
+}
+
+window.SpaceTaxi = { 
+    G, input, Tilt, 
+    step: (seconds) => { const n = Math.floor(seconds / PHYSICS_STEP); for (let i = 0; i < n; i++) update(PHYSICS_STEP); },
+    get taxi() { return taxi; }, get passenger() { return passenger; }, get currentLevel() { return currentLevel; }, 
+    LEVELS,
+    setState: (s) => G.state = s, 
+    loadLevel: (i) => { G.levelIndex = i; G.state = 'playing'; initLevel(i); Tilt.calibrate(); }, 
+    version: G.version 
+};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
