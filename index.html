@@ -88,9 +88,9 @@ const TUNING = {
     startFareFromLevel: 2,   // from this level on, a fare is already aboard at the start
     levels: [
         // lvl  gravity thrust tilt burn tank fuelPrice fareStart fareDecay fareFloor clock padW fuelPadW wormOpen obstacleSpeed
-        { level: 1,  gravity: 150, thrust: 340, tilt: 20, burn: 1.4, tank: 160, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.5, fareFloor: 0.20, clock: 60,  padW: 110, fuelPadW: 90, wormOpen: 3.00, obstacleSpeed: 1.0, theme: "city" },
-        { level: 2,  gravity: 150, thrust: 340, tilt: 20, burn: 1.5, tank: 160, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.8, fareFloor: 0.18, clock: 75,  padW: 110, fuelPadW: 90, wormOpen: 2.90, obstacleSpeed: 1.0, theme: "city" },
-        { level: 3,  gravity: 150, thrust: 340, tilt: 20, burn: 1.6, tank: 160, fuelPrice: 0.5, fareStart: 155, fareDecay: 3.0, fareFloor: 0.15, clock: 85,  padW: 110, fuelPadW: 90, wormOpen: 2.85, obstacleSpeed: 1.0, theme: "tutorial" },
+        { level: 1,  gravity: 150, thrust: 340, tilt: 20, burn: 1.4, tank: 26, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.5, fareFloor: 0.20, clock: 60,  padW: 110, fuelPadW: 90, wormOpen: 3.00, obstacleSpeed: 1.0, theme: "city" },
+        { level: 2,  gravity: 150, thrust: 340, tilt: 20, burn: 1.5, tank: 23, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.8, fareFloor: 0.18, clock: 75,  padW: 110, fuelPadW: 90, wormOpen: 2.90, obstacleSpeed: 1.0, theme: "city" },
+        { level: 3,  gravity: 150, thrust: 340, tilt: 20, burn: 1.6, tank: 41, fuelPrice: 0.5, fareStart: 155, fareDecay: 3.0, fareFloor: 0.15, clock: 85,  padW: 110, fuelPadW: 90, wormOpen: 2.85, obstacleSpeed: 1.0, theme: "tutorial" },
         { level: 4,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 100, padW: 110, fuelPadW: 90, wormOpen: 2.75, obstacleSpeed: 1.0, theme: "rooftop" },
         { level: 5,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 165, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, wormOpen: 2.70, obstacleSpeed: 1.0, theme: "mountain" },
         { level: 6,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareDecayMul: 0.75, fareFloor: 0.15, clock: 120, padW: 110, fuelPadW: 90, wormOpen: 2.69, obstacleSpeed: 1.0, theme: "lasers" },
@@ -139,7 +139,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.9.0",
+    version: "0.9.1",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -411,7 +411,7 @@ canvas.addEventListener('pointerdown', e => {
             const r = Math.floor(i/cols), c = i % cols;
             const bx = startX + c * (btnW + pad), by = startY + r * (btnH + pad);
             if (wp.x > bx && wp.x < bx + btnW && wp.y > by && wp.y < by + btnH) {
-                if (i < G.progress) { MotionPerm.requestForAction(); G.levelIndex = i; G.levelStartScore = G.score; G.sameLevelRetry = false; initLevel(i); beginCalibration(); }
+                if (i < G.progress) { G.carryCheckpoint = null; MotionPerm.requestForAction(); G.levelIndex = i; G.levelStartScore = G.score; G.sameLevelRetry = false; initLevel(i); beginCalibration(); }
                 return;
             }
         }
@@ -554,7 +554,9 @@ function startNewGame() {
     Voice.prime();
     G.menuHighlightRank = -1;
     G.gearHintShown = false; G.gearHintUntil = 0;
-    G.score = 0; G.lives = 3; G.levelStartScore = 0; G.sameLevelRetry = false; initLevel(0); beginCalibration();
+    G.score = 0; G.lives = 3; G.levelStartScore = 0; G.sameLevelRetry = false;
+    G.carryCheckpoint = null; G.faresPaid = 0; G.faresLost = 0; G.lowFuelWarned = false;
+    initLevel(0); beginCalibration();
 }
 
 const LEVELS = [
@@ -965,7 +967,7 @@ function overlap(a, s) { return a.l < s.x + s.w && a.r > s.x && a.t < s.y + s.h 
 const PIXEL_FONT = {
   ' ': [".....", ".....", ".....", ".....", ".....", ".....", "....."],
   '0': [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
-  '1': ["..#..", "..##.", "...#.", "..#..", "..#..", "..#..", "#####"],
+  '1': ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
   '2': [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
   '3': ["#####", "...#.", "..#..", "...#.", "....#", "#...#", ".###."],
   '4': ["#...#", "#...#", "#...#", "#####", "....#", "....#", "....#"],
@@ -1453,6 +1455,11 @@ function onTouchdownRev3(pad, fuel) {
 }
 
 function deliverFare(viaWormhole) {
+    // rev 9.1: an exit passenger rides into the next level with the same meter.
+    if (viaWormhole && passenger && passenger.state === 'aboard' && G.levelIndex + 1 < LEVELS.length) {
+        completeLevel();
+        return;
+    }
     const total = fareValueNow();
     G.score += total;
     G.faresPaid = (G.faresPaid || 0) + total;
@@ -1514,6 +1521,7 @@ function endRun(nextState) {
 function bestScoreNow() { return Math.max(G.bestScore || 0, HighScores.best()); }
 
 function initLevel(idx) {
+    const retryingCarriedLevel = !!G.sameLevelRetry;
     G.death = null;
     G.turboUntil = 0;
     deathSerial++;
@@ -1562,8 +1570,41 @@ function initLevel(idx) {
         if (NEW_OBSTACLES.includes(obs.type)) initThemeObstacle(obs, k);
     });
     G.pendingSay = null;
+    G.lowFuelWarned = false;
     if (idx + 1 >= TUNING.startFareFromLevel) boardStartingFare();
     else { spawnPassenger(); G.pendingSay = TUNING.voice.heyTaxi; }
+    const carry = G.carryCheckpoint;
+    if (carry && carry.level === idx) {
+        if (!retryingCarriedLevel) G.score = carry.score;
+        G.levelStartScore = G.score;
+        if (passenger) {
+            if (carry.passenger) {
+                // Same passenger asks for a landing pad on the new level and pays when dropped there.
+                const target = passenger.targetPadId, up = passenger.upPlease;
+                passenger = Object.assign({}, carry.passenger, {
+                    startPadId: null, targetPadId: target,
+                    padX: taxi.x, padY: taxi.y, walkX: taxi.x,
+                    appearedAt: 0, pickedAt: 0, state: 'aboard',
+                    upPlease: up, startAboard: true, carriedOver: true
+                });
+            }
+            if (carry.fare !== null) {
+                const fv = carry.fare;
+                passenger.fareStart = fv;
+                passenger.fare = fv;
+                passenger.meterStart = 0;
+                // The same meter keeps running, down to the fare floor for this level.
+                passenger.floor = Math.min(fv, carry.floor > 0 && carry.floor < fv
+                    ? carry.floor
+                    : Math.round(fv * tune(idx).fareFloor * 4) / 4);
+                passenger.decayPerSec = carry.decayPerSec > 0 ? carry.decayPerSec : passenger.decayPerSec;
+                passenger.allotted = passenger.decayPerSec > 0 ? (fv - passenger.floor) / passenger.decayPerSec : 0;
+            }
+            G.pendingSay = fareRequestText(passenger);
+        }
+    } else if (carry) {
+        G.carryCheckpoint = null;
+    }
 }
 
 // rev 8.1: always-visible barriers that glide smoothly back and forth.
@@ -1877,6 +1918,12 @@ function update(dt) {
             checkThemeObstacle(obs, G.levelTime || 0);
         }
     });
+
+    if (G.state === 'playing' && G.fuel <= 0) crash('OUT OF FUEL');
+    else if (G.state === 'playing' && !G.lowFuelWarned && G.fuel / (G.fuelMax || 100) < 0.25) {
+        G.lowFuelWarned = true;
+        floatingTexts.push({ x: taxi.x, y: taxi.y - 34, text: 'LOW FUEL!', life: 1.8 });
+    }
 
     updateWalkingFare(dt);
 
@@ -2303,12 +2350,24 @@ function completeLevel() {
     if (G.state !== 'playing') return;
     recordLevelStats();
     G.sameLevelRetry = false;
-    G.score += 250;
+    const lastLevel = G.levelIndex + 1 >= LEVELS.length;
+    // Keep the final victory bonus; between levels, cash carries over unchanged.
+    if (lastLevel) G.score += 250;
     sfx('complete');
     if (G.score > G.bestScore) { G.bestScore = G.score; try { localStorage.setItem('spacetaxi_bestScore', G.bestScore); } catch (e) {} }
     const next = G.levelIndex + 1;
     if (next + 1 > G.progress) { G.progress = Math.min(LEVELS.length, next + 1); try { localStorage.setItem('spacetaxi_progress', G.progress); } catch (e) {} }
     if (next >= LEVELS.length) { endRun('victory'); return; }
+    const visibleFare = passenger && passenger.state !== 'lost';
+    G.carryCheckpoint = {
+        level: next,
+        score: cents(G.score),
+        passenger: passenger && passenger.state === 'aboard' ? JSON.parse(JSON.stringify(passenger)) : null,
+        fare: visibleFare ? fareValueNow() : null,
+        floor: visibleFare ? (passenger.floor || 0) : 0,
+        decayPerSec: visibleFare ? (passenger.decayPerSec || 0) : 0
+    };
+    G.score = G.carryCheckpoint.score;
     G.levelStartScore = G.score;
     G.pendingLevel = next;
     G.state = 'levelcomplete';
@@ -5356,6 +5415,18 @@ function render() {
         m8text(ctx, 'TURBO BOOST', cw / 2, y - 3, 12, '#ffe14d', '800');
         ctx.restore();
     }
+    if ((G.state === 'playing' || G.state === 'paused') && G.fuel / (G.fuelMax || 100) < 0.25) {
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const other = (taxi && taxi.inReverseZone) || (G.gameTime || 0) < (G.turboUntil || 0);
+        const y = (ch > cw ? offsetY + 34 : TUNING.headerHeight + 34) + (other ? 38 : 0);
+        const fl = 0.5 + 0.5 * Math.sin((G.gameTime || 0) * 10);
+        ctx.beginPath(); ctx.roundRect(cw / 2 - 85, y - 14, 170, 28, 8);
+        ctx.fillStyle = fl > 0.5 ? 'rgba(150, 15, 15, 0.95)' : 'rgba(85, 8, 8, 0.92)'; ctx.fill();
+        ctx.strokeStyle = '#ff5555'; ctx.lineWidth = 2; ctx.stroke();
+        m8text(ctx, 'LOW FUEL', cw / 2, y, 14, '#ffffff', '800');
+        ctx.restore();
+    }
     if ((G.state === 'playing' || G.state === 'paused') && G.gearHintUntil && (G.gameTime || 0) < G.gearHintUntil) {
         ctx.save();
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -5503,7 +5574,8 @@ function drawHeader(ctx, cw, ch) {
             const bh = 8, by = Math.round((H - 2 - bh) / 2);
             ctx.fillStyle = '#222'; ctx.fillRect(x, by, fuelW, bh);
             const frac = Math.max(0, Math.min(1, G.fuel / fmax));
-            ctx.fillStyle = frac < 0.2 ? '#ff3b3b' : '#3dff8a';
+            ctx.fillStyle = frac < 0.25 ? '#ff3b3b' : '#3dff8a';
+            UI.fuelGaugeBox = { x: x, y: by, w: fuelW, h: bh };
             ctx.fillRect(x + 1, by + 1, Math.round((fuelW - 2) * frac), bh - 2);
             ctx.strokeStyle = '#888'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, by + 0.5, fuelW - 1, bh - 1);
         }
@@ -5538,6 +5610,22 @@ function drawHeader(ctx, cw, ch) {
         drawPixelText(ctx, '--', mx + meterW / 2 + 8, cy - 6, 1.75, '#666', 'center');
     }
     UI.fareMeterBox = { x: mx, y: my, w: meterW, h: meterH };
+    // Portrait and narrow screens: keep fuel visible on every level.
+    if (narrow || !showFuel) {
+        const fx = 6, fy = H + 5, fw = 142, fh = 20;
+        const frac = Math.max(0, Math.min(1, G.fuel / fmax));
+        ctx.fillStyle = 'rgba(0, 0, 20, 0.88)';
+        ctx.fillRect(fx, fy, fw, fh);
+        ctx.strokeStyle = frac < 0.25 ? '#ff3b3b' : '#4dd2ff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(fx + 0.5, fy + 0.5, fw - 1, fh - 1);
+        drawPixelText(ctx, 'FUEL', fx + 5, fy + 6, 1.1, '#4dd2ff', 'left');
+        ctx.fillStyle = '#222'; ctx.fillRect(fx + 36, fy + 5, fw - 42, 10);
+        ctx.fillStyle = frac < 0.25 ? '#ff3b3b' : '#3dff8a';
+        ctx.fillRect(fx + 37, fy + 6, Math.round((fw - 44) * frac), 8);
+        UI.fuelGaugeBox = { x: fx, y: fy, w: fw, h: fh };
+    }
+    ctx.fillStyle = '#ffffff';
     if (taxi && taxi.landed && taxi.landedPad === 'fuel' && G.state === 'playing') {
         ctx.font = 'bold 11px monospace'; ctx.textAlign = 'left'; ctx.fillStyle = '#ffcc55';
         ctx.fillText(G.fuel >= fmax - 0.01 ? 'TANK FULL' : (G.score <= 0 ? 'NO CASH' : 'REFUELLING'), 6, H + 14);
@@ -6419,8 +6507,8 @@ const HOWTO = [
     { title: 'Side thrusters', text: 'Fire the left and right side thrusters by tilting your phone, using the arrows or using the thumb pad. Change this in OPTIONS.\nThe cab stays level and keeps drifting, so thrust the other way to slow down. Hold THRUST to go up.' },
     { title: 'Land gently', text: 'Line up above a pad, then drop the GEAR and land gently.\nWith the gear down, only up thrust works. Raise the gear to use the side thrusters again.\nLand with gear DOWN or you crash. If you land too fast, you crash.' },
     { title: 'Pick up passengers', text: 'Passengers shout a pad number. Pick them up, fly them to that pad, and land.\nThe meter counts down, so be quick.' },
-    { title: 'Get more fuel', text: 'Levels 1-3 are fuel-free trainers. From Level 4 on, land on the FUEL pad to refuel.\nRefuelling costs money.' },
-    { title: 'Find the exit', text: 'After the last fare, the exit opens in the top line.\nFly the whole cab through the gap. Touching the header or ceiling makes you crash.' },
+    { title: 'Get more fuel', text: 'No fuel pads on levels 1–3, so watch your gauge. Fuel burns on every level, and running out crashes the cab.\nFrom Level 4 on, land on the FUEL pad to refuel. Refuelling costs money.' },
+    { title: 'Find the exit', text: 'After the last fare, the exit opens in the top line.\nFly the whole cab through the gap. Your money carries over, and a passenger aboard continues to the next level with the same fare.' },
     { title: 'Portals, turbo & traps', text: 'TELEPORTERS warp you to the matching portal. TURBO pickups boost thrust for 6 s.\nPurple zones reverse left/right thrusters — watch for CONTROLS REVERSED! Shifting mazes slide on fare pickup.' },
     { title: 'Lives and scores', text: 'You have 3 cabs per game.\nThe top 10 high scores are saved.' },
     { title: 'Playing on iPhone', text: 'On an iPhone, tap Allow when asked about motion access.\nOtherwise, tilt will not work.' }
@@ -6659,7 +6747,7 @@ window.SpaceTaxi = { ThumbPad,
         UI.thrustBtn.active = r.thrust;
     },
 
-    G, input, Tilt, 
+    G, input, Tilt, startNewGame,
     step: (seconds) => { const n = Math.floor(seconds / PHYSICS_STEP); for (let i = 0; i < n; i++) update(PHYSICS_STEP); },
     get taxi() { return taxi; }, get passenger() { return passenger; }, get currentLevel() { return currentLevel; }, 
     LEVELS,
