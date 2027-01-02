@@ -79,7 +79,8 @@ const TUNING = {
         openWidths: 2.0      // rev 5 wormhole opening diameter = 2 x taxi width (84 px)
     },
     exitStrip: {
-        width: 240           // rev 8.3: wider exit for side-thruster steering
+        width: 240,          // level 1 width
+        minWidth: 110        // rev 9.3: 53-wide cab keeps ample room on both sides
     },
     fareStep: 0.25,          // fares count down in 25-cent steps
     fareDecayScale: 0.81,    // rev 7: another 10% slower than rev 6 (0.9 x 0.9)
@@ -88,30 +89,30 @@ const TUNING = {
     startFareFromLevel: 2,   // from this level on, a fare is already aboard at the start
     levels: [
         // lvl  gravity thrust tilt burn tank fuelPrice fareStart fareDecay fareFloor clock padW fuelPadW wormOpen obstacleSpeed
-        { level: 1,  gravity: 150, thrust: 340, tilt: 20, burn: 1.4, tank: 26, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.5, fareFloor: 0.20, clock: 60,  padW: 110, fuelPadW: 90, wormOpen: 3.00, obstacleSpeed: 1.0, theme: "city" },
-        { level: 2,  gravity: 150, thrust: 340, tilt: 20, burn: 1.5, tank: 23, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.8, fareFloor: 0.18, clock: 75,  padW: 110, fuelPadW: 90, wormOpen: 2.90, obstacleSpeed: 1.0, theme: "city" },
-        { level: 3,  gravity: 150, thrust: 340, tilt: 20, burn: 1.6, tank: 41, fuelPrice: 0.5, fareStart: 155, fareDecay: 3.0, fareFloor: 0.15, clock: 85,  padW: 110, fuelPadW: 90, wormOpen: 2.85, obstacleSpeed: 1.0, theme: "tutorial" },
-        { level: 4,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 100, padW: 110, fuelPadW: 90, wormOpen: 2.75, obstacleSpeed: 1.0, theme: "rooftop" },
-        { level: 5,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 165, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, wormOpen: 2.70, obstacleSpeed: 1.0, theme: "mountain" },
-        { level: 6,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareDecayMul: 0.75, fareFloor: 0.15, clock: 120, padW: 110, fuelPadW: 90, wormOpen: 2.69, obstacleSpeed: 1.0, theme: "lasers" },
-        { level: 7,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, wormOpen: 2.54, obstacleSpeed: 1.0, theme: "electricity" },
-        { level: 8,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, wormOpen: 2.38, obstacleSpeed: 1.0, theme: "city" },
-        { level: 9,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, wormOpen: 2.23, obstacleSpeed: 1.0, theme: "beach" },
-        { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 2.15, obstacleSpeed: 1.0, theme: "starbase" },
-        { level: 11, gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 2.07, obstacleSpeed: 1.0, theme: "space" },
-        { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 1.92, obstacleSpeed: 1.0, theme: "undersea" },
-        { level: 13, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 115, fuelPrice: 0.5, fareStart: 185, fareDecay: 3.5, fareFloor: 0.15, clock: 170, padW: 110, fuelPadW: 90, wormOpen: 1.85, obstacleSpeed: 1.0, theme: "dome" },
-        { level: 14, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 190, padW: 110, fuelPadW: 90, wormOpen: 1.76, obstacleSpeed: 1.0, theme: "forest" },
-        { level: 15, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 115, fuelPrice: 0.5, fareStart: 195, fareDecay: 3.8, fareFloor: 0.15, clock: 185, padW: 110, fuelPadW: 90, wormOpen: 1.70, obstacleSpeed: 1.0, theme: "rave" },
-        { level: 16, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 140, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, wormOpen: 1.61, obstacleSpeed: 1.0, theme: "volcano" },
-        { level: 17, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 120, fuelPrice: 0.5, fareStart: 200, fareDecay: 3.8, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, wormOpen: 1.55, obstacleSpeed: 1.0, theme: "serverfarm" },
-        { level: 18, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, wormOpen: 1.45, obstacleSpeed: 1.0, theme: "gauntlet" },
-        { level: 19, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 125, fuelPrice: 0.5, fareStart: 205, fareDecay: 3.8, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, wormOpen: 1.40, obstacleSpeed: 1.0, theme: "rooftop" },
-        { level: 20, gravity: 150, thrust: 340, tilt: 20, burn: 1.8, tank: 140, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "gauntlet" },
-        { level: 21, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 125, fuelPrice: 0.5, fareStart: 210, fareDecay: 3.8, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "mars" },
-        { level: 22, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 230, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "ice" },
-        { level: 23, gravity: 150, thrust: 340, tilt: 20, burn: 2.4, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.05, theme: "shipyard" },
-        { level: 24, gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 130, fuelPrice: 0.5, fareStart: 220, fareDecay: 3.8, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "prism" }
+        { level: 1,  gravity: 150, thrust: 340, tilt: 20, burn: 1.4, tank: 26, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.5, fareFloor: 0.20, clock: 60,  padW: 110, fuelPadW: 90, exitW: 240, wormOpen: 3.00, obstacleSpeed: 1.0, theme: "city" },
+        { level: 2,  gravity: 150, thrust: 340, tilt: 20, burn: 1.5, tank: 23, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.8, fareFloor: 0.18, clock: 75,  padW: 110, fuelPadW: 90, exitW: 235.2, wormOpen: 2.90, obstacleSpeed: 1.0, theme: "city" },
+        { level: 3,  gravity: 150, thrust: 340, tilt: 20, burn: 1.6, tank: 41, fuelPrice: 0.5, fareStart: 155, fareDecay: 3.0, fareFloor: 0.15, clock: 85,  padW: 110, fuelPadW: 90, exitW: 230.5, wormOpen: 2.85, obstacleSpeed: 1.0, theme: "tutorial" },
+        { level: 4,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 100, padW: 110, fuelPadW: 90, exitW: 225.9, wormOpen: 2.75, obstacleSpeed: 1.0, theme: "rooftop" },
+        { level: 5,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 165, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, exitW: 221.4, wormOpen: 2.70, obstacleSpeed: 1.0, theme: "mountain" },
+        { level: 6,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareDecayMul: 0.75, fareFloor: 0.15, clock: 120, padW: 110, fuelPadW: 90, exitW: 216.9, wormOpen: 2.69, obstacleSpeed: 1.0, theme: "lasers" },
+        { level: 7,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, exitW: 212.6, wormOpen: 2.54, obstacleSpeed: 1.0, theme: "electricity" },
+        { level: 8,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, exitW: 208.4, wormOpen: 2.38, obstacleSpeed: 1.0, theme: "city" },
+        { level: 9,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, exitW: 204.2, wormOpen: 2.23, obstacleSpeed: 1.0, theme: "beach" },
+        { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, exitW: 200.1, wormOpen: 2.15, obstacleSpeed: 1.0, theme: "starbase" },
+        { level: 11, gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, exitW: 196.1, wormOpen: 2.07, obstacleSpeed: 1.0, theme: "space" },
+        { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, exitW: 192.2, wormOpen: 1.92, obstacleSpeed: 1.0, theme: "undersea" },
+        { level: 13, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 115, fuelPrice: 0.5, fareStart: 185, fareDecay: 3.5, fareFloor: 0.15, clock: 170, padW: 110, fuelPadW: 90, exitW: 188.3, wormOpen: 1.85, obstacleSpeed: 1.0, theme: "dome" },
+        { level: 14, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 190, padW: 110, fuelPadW: 90, exitW: 184.6, wormOpen: 1.76, obstacleSpeed: 1.0, theme: "forest" },
+        { level: 15, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 115, fuelPrice: 0.5, fareStart: 195, fareDecay: 3.8, fareFloor: 0.15, clock: 185, padW: 110, fuelPadW: 90, exitW: 180.9, wormOpen: 1.70, obstacleSpeed: 1.0, theme: "rave" },
+        { level: 16, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 140, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, exitW: 177.3, wormOpen: 1.61, obstacleSpeed: 1.0, theme: "volcano" },
+        { level: 17, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 120, fuelPrice: 0.5, fareStart: 200, fareDecay: 3.8, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, exitW: 173.7, wormOpen: 1.55, obstacleSpeed: 1.0, theme: "serverfarm" },
+        { level: 18, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, exitW: 170.2, wormOpen: 1.45, obstacleSpeed: 1.0, theme: "gauntlet" },
+        { level: 19, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 125, fuelPrice: 0.5, fareStart: 205, fareDecay: 3.8, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, exitW: 166.8, wormOpen: 1.40, obstacleSpeed: 1.0, theme: "rooftop" },
+        { level: 20, gravity: 150, thrust: 340, tilt: 20, burn: 1.8, tank: 140, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, exitW: 163.5, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "gauntlet" },
+        { level: 21, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 125, fuelPrice: 0.5, fareStart: 210, fareDecay: 3.8, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, exitW: 160.2, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "mars" },
+        { level: 22, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 230, padW: 110, fuelPadW: 90, exitW: 157, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "ice" },
+        { level: 23, gravity: 150, thrust: 340, tilt: 20, burn: 2.4, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, exitW: 153.9, wormOpen: 1.30, obstacleSpeed: 1.05, theme: "shipyard" },
+        { level: 24, gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 130, fuelPrice: 0.5, fareStart: 220, fareDecay: 3.8, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, exitW: 150.8, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "prism" }
     ]
 };
 function tune(idx) { return TUNING.levels[Math.max(0, Math.min(TUNING.levels.length - 1, idx === undefined ? G.levelIndex : idx))]; }
@@ -139,7 +140,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.9.2",
+    version: "0.9.3",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -903,7 +904,7 @@ const LEVELS = [
     fuelPad: {x: 480, y: 420, w: 90},
     obstacles: [
       {type: 'icicle', x: 250, y: 0, len: 46, period: 5.2, offset: 0},
-      {type: 'icicle', x: 480, y: 0, len: 50, period: 5.6, offset: 2.4},
+      {type: 'icicle', x: 600, y: 0, len: 50, period: 5.6, offset: 2.4},
       {type: 'icicle', x: 712, y: 0, len: 46, period: 5.2, offset: 1.3},
       {type: 'icicle', x: 170, y: 0, len: 40, period: 6.0, offset: 3.6},
       {type: 'icicle', x: 800, y: 0, len: 40, period: 6.0, offset: 0.8}] },
@@ -1376,13 +1377,107 @@ function priceFare(p, fromX, fromY) {
 
 function fareRequestText(p) { return p.upPlease ? 'Out please' : 'Pad ' + p.targetPadId + ' please'; }
 
+
+// rev 9.3: mixed pad widths from level 4. Fuel-only pads keep their original width.
+function assignMixedPadWidths(idx) {
+    if (idx < 3) return;
+    const pads = currentLevel.pads;
+    const small = (idx - 3) % pads.length;
+    const smallWidth = idx < 8 ? 86 : idx < 16 ? 84 : 82;
+    const mixed = [110, 96, 104, 91, 100, 107, 94, 102];
+    let k = 0;
+    pads.forEach((p, i) => {
+        if (i === small) p.w = smallWidth;
+        else p.w = mixed[(k++ + (idx % 2) * 2) % mixed.length];
+    });
+    // Odd/even offset keeps a full-size pad on every level.
+    if (!pads.some(p => p.w === 110)) {
+        const i = (small + 1) % pads.length;
+        pads[i].w = 110;
+    }
+}
+
+// Capacity of the current and remaining fares, counting pickup and drop-off.
+function fareCapacity(remaining, currentHasPickup = true) {
+    if (remaining <= 0) return 0;
+    if (remaining === 1) return currentHasPickup ? 1 : 0;
+    return (currentHasPickup ? 2 : 1) + 2 * (remaining - 2) + 1;
+}
+function markFarePad(id) {
+    if (id === null || id === undefined) return;
+    if (!currentLevel.usedPads) currentLevel.usedPads = [];
+    if (!currentLevel.usedPads.includes(id)) currentLevel.usedPads.push(id);
+}
+function chooseFarePads() {
+    const L = currentLevel, pads = L.pads;
+    const used = new Set(L.usedPads || []);
+    const random = list => list[Math.floor(Math.random() * list.length)];
+    const initial = !L.fareSequenceStarted;
+    const replacing = !!L.replacingLostFare;
+    L.fareSequenceStarted = true;
+    L.replacingLostFare = false;
+    if (!L.fareHandoffs) L.fareHandoffs = [];
+
+    const here = taxi && taxi.landed && taxi.landedPad !== null && taxi.landedPad !== 'fuel' ? taxi.landedPad : null;
+    const previous = L.lastDropPad === undefined ? null : L.lastDropPad;
+    const unused = () => pads.filter(p => !used.has(p.id));
+
+    // Keep enough fares to use every remaining pad.
+    while (unused().length > fareCapacity(L.fares - L.faresDone, true)) L.fares++;
+
+    let padA = null, same = false;
+    if (initial) {
+        padA = random(unused());
+    } else {
+        const handoffPad = previous !== null ? previous : here;
+        const candidate = pads.find(p => p.id === handoffPad);
+        const remaining = L.fares - L.faresDone;
+        const candidateNew = candidate && !used.has(candidate.id) ? 1 : 0;
+        const capacitySame = fareCapacity(remaining, false) + candidateNew;
+        const realHandoff = !replacing && previous !== null;
+        if (realHandoff && candidate && !L.lastHandoffSame &&
+            (here === null || here === candidate.id) &&
+            capacitySame >= unused().length && Math.random() < 1 / 8) {
+            padA = candidate;
+            same = true;
+        } else {
+            const avoid = pads.filter(p => p.id === here || (!replacing && p.id === previous));
+            let choices = pads.filter(p => !avoid.includes(p));
+            if (replacing) {
+                // A replacement should also avoid the most recent drop-off when possible.
+                const other = choices.filter(p => p.id !== previous);
+                if (other.some(p => !used.has(p.id)) || !choices.some(p => !used.has(p.id))) {
+                    if (other.length) choices = other;
+                }
+            }
+            if (!choices.length) choices = pads.slice();
+            const fresh = choices.filter(p => !used.has(p.id));
+            padA = random(fresh.length ? fresh : choices);
+            same = padA.id === handoffPad || (here !== null && padA.id === here);
+        }
+        if (!replacing) {
+            L.lastHandoffSame = same;
+            L.fareHandoffs.push({ from: handoffPad, to: padA.id, same });
+        }
+    }
+
+    let padB = null;
+    if (L.faresDone !== L.fares - 1) {
+        const choices = pads.filter(p => p.id !== padA.id);
+        const fresh = choices.filter(p => !used.has(p.id));
+        padB = random(fresh.length ? fresh : choices);
+    } else {
+        padB = random(pads.filter(p => p.id !== padA.id));
+    }
+    return { aIdx: pads.indexOf(padA), bIdx: pads.indexOf(padB) };
+}
+
 function spawnPassenger() {
     const pads = currentLevel.pads;
     if (pads.length < 2) { passenger = null; return; }
+    const chosen = chooseFarePads();
     const isLast = currentLevel.faresDone === currentLevel.fares - 1;
-    let aIdx = Math.floor(Math.random() * pads.length);
-    let bIdx = Math.floor(Math.random() * pads.length);
-    while (aIdx === bIdx) bIdx = Math.floor(Math.random() * pads.length);
+    const aIdx = chosen.aIdx, bIdx = chosen.bIdx;
     const padA = pads[aIdx], padB = pads[bIdx];
     const side = Math.random() > 0.5 ? 1 : -1;
     passenger = {
@@ -1418,6 +1513,9 @@ function placeFareAwayFromCab(p, pad) {
 
 // Level 2+: a fare is already aboard at the start and asks for a pad.
 function boardStartingFare() {
+    currentLevel.fareSequenceStarted = true;
+    currentLevel.usedPads = [];
+    currentLevel.fareHandoffs = [];
     const pads = currentLevel.pads;
     const isLast = currentLevel.fares === 1;
     let bIdx = Math.floor(Math.random() * pads.length);
@@ -1438,6 +1536,7 @@ function boardStartingFare() {
 
 function boardPassenger() {
     const p = passenger;
+    markFarePad(p.startPadId);
     p.state = 'aboard';
     p.pickedAt = G.levelTime || 0;
     sfx('pickup');
@@ -1472,6 +1571,10 @@ function deliverFare(viaWormhole) {
     G.score += total;
     G.faresPaid = (G.faresPaid || 0) + total;
     floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: '+' + money(total), life: 1.8 });
+    if (!viaWormhole) {
+        markFarePad(passenger.targetPadId);
+        currentLevel.lastDropPad = passenger.targetPadId;
+    }
     passenger = null;
     currentLevel.faresDone++;
     if (viaWormhole) { completeLevel(); return; }
@@ -1541,6 +1644,7 @@ function initLevel(idx) {
     G.fuel = G.fuelMax; 
     G.burnRate = T.burn;
     currentLevel.pads.forEach(p => p.w = T.padW);
+    assignMixedPadWidths(idx);
     if (currentLevel.fuelPad) currentLevel.fuelPad.w = T.fuelPadW;
     G.levelTime = 0; G.fuelUsed = 0; G.levelCrashes = G.levelCrashes || 0;
     if (!G.sameLevelRetry) G.levelCrashes = 0;
@@ -1562,6 +1666,15 @@ function initLevel(idx) {
     else if (lv <= 15) currentLevel.fares = 5;
     else currentLevel.fares = 5 + Math.floor(Math.random() * 2);
     
+    // Keep the normal fare count unless more fares are needed to use every numbered pad.
+    const startsAboard = idx + 1 >= TUNING.startFareFromLevel;
+    while (fareCapacity(currentLevel.fares, !startsAboard) < currentLevel.pads.length) currentLevel.fares++;
+    currentLevel.usedPads = [];
+    currentLevel.fareHandoffs = [];
+    currentLevel.lastDropPad = null;
+    currentLevel.lastHandoffSame = false;
+    currentLevel.fareSequenceStarted = false;
+    currentLevel.replacingLostFare = false;
     currentLevel.faresDone = 0;
     currentLevel.exitOpen = false;
     currentLevel.mazeState = 0;
@@ -1575,7 +1688,7 @@ function initLevel(idx) {
         if (obs.type === 'laser') { obs.period = (obs.period || 3) / k; obs.timer = (obs.offset || 0) * obs.period; obs.active = false; }
         if (obs.type === 'rotor') { obs.angle = obs.angle || 0; obs.speed *= k; }
         if (obs.type === 'asteroid') { obs.vx *= k; obs.vy *= k; }
-        if (NEW_OBSTACLES.includes(obs.type)) initThemeObstacle(obs, k);
+        if (NEW_OBSTACLES.includes(obs.type)) { initThemeObstacle(obs, k); updateThemeObstacle(obs, 0, 0); }
     });
     G.pendingSay = null;
     G.lowFuelWarned = false;
@@ -1624,44 +1737,6 @@ function updateSlider(o, dt) {
     o.curY = o.y + o.dy * f;
     o.dir = Math.sin(a) >= 0 ? 1 : -1;
 }
-function drawSlider(ctx, o) {
-    ctx.save();
-    const x = o.curX, y = o.curY;
-    ctx.setLineDash([4, 5]);
-    ctx.strokeStyle = 'rgba(255, 170, 90, 0.35)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    if (o.dy) {
-        ctx.moveTo(o.x + o.w / 2, o.y); ctx.lineTo(o.x + o.w / 2, o.y + o.dy + o.h);
-    } else {
-        ctx.moveTo(o.x, o.y + o.h / 2); ctx.lineTo(o.x + o.dx + o.w, o.y + o.h / 2);
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    ctx.shadowBlur = 12; ctx.shadowColor = '#ff8a3d';
-    ctx.fillStyle = '#4a1c16'; ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(x, y, o.w, o.h, 3); ctx.fill(); ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.save();
-    ctx.beginPath(); ctx.rect(x + 2, y + 2, o.w - 4, o.h - 4); ctx.clip();
-    ctx.strokeStyle = 'rgba(255, 120, 70, 0.65)'; ctx.lineWidth = 4;
-    ctx.beginPath();
-    for (let i = -o.h; i < o.w + o.h; i += 12) {
-        ctx.moveTo(x + i, y + o.h); ctx.lineTo(x + i + o.h, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-
-    // Arrow in the direction the barrier is moving.
-    ctx.translate(x + o.w / 2, y + o.h / 2);
-    if (o.dy) ctx.rotate(o.dir > 0 ? Math.PI / 2 : -Math.PI / 2);
-    else if (o.dir < 0) ctx.rotate(Math.PI);
-    ctx.fillStyle = '#fff2d6';
-    ctx.beginPath(); ctx.moveTo(5, 0); ctx.lineTo(-4, -4); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill();
-    ctx.restore();
-}
-
 function checkGearUpPadContact() {
     if (G.state !== 'playing' || taxi.gearDown) return;
     const a = taxiBox(taxi);
@@ -1734,17 +1809,6 @@ function segDist(px, py, x1, y1, x2, y2) {
     t = Math.max(0, Math.min(1, t));
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
-function segHitsTaxi(x1, y1, x2, y2, pad) {
-    const a = taxiBox(taxi);
-    const r = { x: a.l - pad, y: a.t - pad, w: a.r - a.l + pad * 2, h: a.b - a.t + pad * 2 };
-    const n = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 4) || 1;
-    for (let i = 0; i <= n; i++) {
-        const x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n;
-        if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
-    }
-    return false;
-}
-
 function burst(x, y, n, colors, speed) {
     for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2, s = Math.random() * speed;
@@ -1911,20 +1975,8 @@ function update(dt) {
 
     // hazards & passenger collision
     currentLevel.obstacles.forEach(obs => {
-        if (obs.type === 'slider') {
-            if (!taxi.landed && overlap(taxiBox(taxi), { x: obs.curX, y: obs.curY, w: obs.w, h: obs.h })) crash('HIT SLIDING BARRIER');
-        } else if (obs.type === 'laser' && obs.active) {
-            if (segHitsTaxi(obs.x1, obs.y1, obs.x2, obs.y2, 2)) crash('HIT LASER');
-        } else if (obs.type === 'rotor') {
-            const c = Math.cos(obs.angle) * obs.len, s = Math.sin(obs.angle) * obs.len;
-            if (segHitsTaxi(obs.cx - c, obs.cy - s, obs.cx + c, obs.cy + s, 5)) crash('HIT ROTOR');
-        } else if (obs.type === 'asteroid') {
-            if (segDist(obs.x, obs.y, taxi.x, taxi.y - 4, taxi.x, taxi.y + 4) < obs.r + 16) crash('HIT ASTEROID');
-        } else if (obs.type === 'well') {
-            if (Math.hypot(obs.x - taxi.x, obs.y - taxi.y) < 24) crash('GRAVITY WELL');
-        } else if (NEW_OBSTACLES.includes(obs.type)) {
-            checkThemeObstacle(obs, G.levelTime || 0);
-        }
+        if (isLethalHazard(obs)) checkSolidHazard(obs);
+        else if (obs.type === 'teleporter' || obs.type === 'turbo' || obs.type === 'gem') checkRev9Obstacle(obs, G.levelTime || 0);
     });
 
     if (G.state === 'playing' && G.fuel <= 0) crash('OUT OF FUEL');
@@ -1965,7 +2017,8 @@ function exitLineY() {
     return Math.max(0, (TUNING.headerHeight - offsetY) / scale);
 }
 function exitGap() {
-    const w = TUNING.exitStrip.width;
+    const T = currentLevel ? tune(G.levelIndex) : null;
+    const w = T && T.exitW ? Math.max(TUNING.exitStrip.minWidth, T.exitW) : TUNING.exitStrip.width;
     return { l: TUNING.exit.x - w / 2, r: TUNING.exit.x + w / 2 };
 }
 // Visible cab bounds, including the roof sign, bumpers and landing gear.
@@ -2192,6 +2245,7 @@ function checkFareStrike() {
     floatingTexts.push({ x: fx, y: passenger.padY - 40, text: 'FARE HIT -' + money(val), life: 1.8 });
     burst(fx, passenger.padY - 14, 14, ['#ff7ad9', '#ffffff'], 120);
     G.faresLost = (G.faresLost || 0) + 1;
+    currentLevel.replacingLostFare = true;
     spawnPassenger();
 }
 
@@ -3562,105 +3616,6 @@ function teslaEnd(o) {
     if (o.dir === 'right') return { x: o.x + o.reach, y: top };
     return { x: o.x, y: top - o.reach };
 }
-function updateElectric(o, dt, t) {
-    if (o.type !== 'tesla') return;
-    if (!teslaLive(o, t)) { o.arc = null; return; }
-    if (o.arc && o.lastUpdate !== undefined && t - o.lastUpdate < 0.06) return;
-    o.lastUpdate = t;
-    o.seed = (o.seed || 0) + 1;
-    const top = o.y - o.h, end = teslaEnd(o), pts = [{ x: o.x, y: top }];
-    const n = 7;
-    for (let i = 1; i < n; i++) {
-        const r = i / n;
-        const j = (dRand(o.seed * 13 + i, o.x) - 0.5) * 18;
-        const px = o.x + (end.x - o.x) * r, py = top + (end.y - top) * r;
-        pts.push(o.dir === 'up' || !o.dir ? { x: px + j, y: py } : { x: px, y: py + j });
-    }
-    pts.push(end);
-    o.arc = pts;
-}
-function checkElectric(o, t) {
-    if (o.type === 'tesla' && teslaLive(o, t)) {
-        if (!o.arc) updateElectric(o, 0, t);
-        const pts = o.arc || [];
-        for (let i = 1; i < pts.length; i++) if (segHitsTaxi(pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y, 3)) { crash('ZAPPED'); return; }
-        if (Math.hypot(taxi.x - o.x, taxi.y - (o.y - o.h)) < 22) crash('ZAPPED');
-    } else if (o.type === 'ewall' && ewallLive(o, t)) {
-        if (overlap(taxiBox(taxi), o)) crash('ELECTRIFIED WALL');
-    }
-}
-function drawElectric(ctx, o, t) {
-    if (o.requiredGate) {
-        const live = ewallLive(o, t), warn = !live && cyclePhase(o, t) >= o.period - 0.5;
-        ctx.save();
-        ctx.textAlign = 'center';
-        ctx.font = 'bold 12px monospace';
-        ctx.fillStyle = live ? '#ff6b6b' : warn ? '#ffe14d' : '#3dff8a';
-        ctx.fillText(live ? 'WAIT - GATE ON' : warn ? 'GATE STARTING' : 'GATE OFF - GO', o.x - 112, o.y + o.h / 2 - 34);
-        ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = 'rgba(61,255,138,0.55)'; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.ellipse(o.x - 95, o.y + o.h / 2, 32, 21, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-    }
-    if (o.type === 'tesla') {
-        const live = teslaLive(o, t), warn = teslaWarning(o, t), top = o.y - o.h;
-        // base and stacked coil rings
-        ctx.fillStyle = '#2b2f3a'; ctx.fillRect(o.x - 14, o.y - 8, 28, 8);
-        ctx.strokeStyle = '#b87333'; ctx.lineWidth = 2.5;
-        for (let yy = o.y - 10; yy > top + 6; yy -= 5) { ctx.beginPath(); ctx.moveTo(o.x - 7, yy); ctx.lineTo(o.x + 7, yy - 2); ctx.stroke(); }
-        ctx.strokeStyle = '#777'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(o.x, o.y - 6); ctx.lineTo(o.x, top + 6); ctx.stroke();
-        // electrode ball
-        ctx.save();
-        ctx.shadowBlur = live ? 22 : (warn ? 12 : 4); ctx.shadowColor = '#7df9ff';
-        ctx.fillStyle = live ? '#e8ffff' : (warn ? '#8fd8ff' : '#9aa3ad');
-        ctx.beginPath(); ctx.arc(o.x, top, 8, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-        if (warn) {   // sparks before discharge
-            ctx.strokeStyle = 'rgba(140, 230, 255, ' + (0.4 + 0.4 * Math.sin(t * 30)) + ')'; ctx.lineWidth = 1.5;
-            for (let i = 0; i < 4; i++) { const a = t * 9 + i * 1.6; ctx.beginPath(); ctx.moveTo(o.x + Math.cos(a) * 9, top + Math.sin(a) * 9); ctx.lineTo(o.x + Math.cos(a) * 16, top + Math.sin(a) * 16); ctx.stroke(); }
-        }
-        if (live && o.arc) {
-            ctx.save();
-            ctx.shadowBlur = 16; ctx.shadowColor = '#66e0ff';
-            for (const [col, lw] of [['rgba(80, 200, 255, 0.7)', 5], ['#ffffff', 2]]) {
-                ctx.strokeStyle = col; ctx.lineWidth = lw;
-                ctx.beginPath(); ctx.moveTo(o.arc[0].x, o.arc[0].y);
-                for (const p of o.arc) ctx.lineTo(p.x, p.y);
-                ctx.stroke();
-            }
-            ctx.restore();
-        }
-    } else if (o.type === 'ewall') {
-        const live = ewallLive(o, t), warn = !live && cyclePhase(o, o.period + t) >= o.period - 0.5;
-        const horiz = o.w >= o.h;
-        // electrodes at both ends
-        ctx.fillStyle = '#c0c6cf';
-        if (horiz) { ctx.fillRect(o.x - 5, o.y - 4, 7, o.h + 8); ctx.fillRect(o.x + o.w - 2, o.y - 4, 7, o.h + 8); }
-        else { ctx.fillRect(o.x - 4, o.y - 5, o.w + 8, 7); ctx.fillRect(o.x - 4, o.y + o.h - 2, o.w + 8, 7); }
-        if (!live) {
-            ctx.fillStyle = warn ? 'rgba(255, 230, 80, 0.35)' : 'rgba(120, 140, 170, 0.25)';
-            ctx.fillRect(o.x, o.y, o.w, o.h);
-            return;
-        }
-        ctx.save();
-        ctx.fillStyle = 'rgba(120, 220, 255, 0.22)'; ctx.fillRect(o.x, o.y, o.w, o.h);
-        ctx.shadowBlur = 12; ctx.shadowColor = '#7df9ff';
-        ctx.strokeStyle = '#dffcff'; ctx.lineWidth = 2;
-        ctx.beginPath();
-        const len = horiz ? o.w : o.h, steps = Math.max(2, Math.floor(len / 9));
-        const tick = Math.floor(t * 18);
-        for (let i = 0; i <= steps; i++) {
-            const r = i / steps, j = (i === 0 || i === steps) ? 0 : (dRand(i + tick * 7, o.x) - 0.5) * (horiz ? o.h : o.w) * 1.2;
-            const px = horiz ? o.x + len * r : o.x + o.w / 2 + j;
-            const py = horiz ? o.y + o.h / 2 + j : o.y + len * r;
-            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
-        ctx.restore();
-    }
-}
-
 /* ---------- city + beach (P40 draft, fixed: patrol motion keeps its anchor, crab/gull sizes, car lane) ---------- */
 function patrol(o, t) {
     const prev = o.cx === undefined ? o.x : o.cx;
@@ -3679,80 +3634,6 @@ function updateCityBeach(o, dt, t) {
         patrol(o, t); o.cy = o.y + Math.sin(t * 2.2 + o.x) * (o.bob || 10);
     }
 }
-function checkCityBeach(o, t) {
-    const tb = taxiBox(taxi);
-    if (o.type === 'car') {
-        if (overlap(tb, { x: o.x, y: o.y, w: o.w, h: o.h })) crash('HIT FLYING CAR');
-    } else if (o.type === 'water') {
-        if (tb.b > o.y + 2) crash('SPLASHED');
-    } else if (o.type === 'crab') {
-        if (overlap(tb, { x: o.cx - o.w / 2, y: o.y - 14, w: o.w, h: 14 })) crash('PINCHED BY CRAB');
-    } else if (o.type === 'gull') {
-        if (overlap(tb, { x: o.cx - o.w / 2, y: o.cy - 7, w: o.w, h: 14 })) crash('HIT GULL');
-    }
-}
-function drawCityBeach(ctx, o, t) {
-    if (o.type === 'car') {
-        const w = o.w, h = o.h;
-        ctx.save();
-        ctx.translate(o.cx, o.cy);
-        ctx.scale(o.dir || 1, 1);
-        // headlight beam
-        const grad = ctx.createLinearGradient(w / 2, 0, w / 2 + 40, 0);
-        grad.addColorStop(0, 'rgba(255, 250, 200, 0.45)'); grad.addColorStop(1, 'rgba(255, 250, 200, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath(); ctx.moveTo(w / 2, -3); ctx.lineTo(w / 2 + 40, -10); ctx.lineTo(w / 2 + 40, 10); ctx.lineTo(w / 2, 3); ctx.closePath(); ctx.fill();
-        // body
-        ctx.fillStyle = o.color || '#ffd23f';
-        ctx.beginPath();
-        ctx.moveTo(-w / 2, h / 2); ctx.lineTo(-w / 2 + 4, -h / 6); ctx.lineTo(-w / 6, -h / 2); ctx.lineTo(w / 4, -h / 2); ctx.lineTo(w / 2, 0); ctx.lineTo(w / 2, h / 2);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#bfe9ff';
-        ctx.fillRect(-w / 8, -h / 2 + 2, w / 3, h / 3);
-        // thruster glow at the back
-        ctx.fillStyle = 'rgba(255, 140, 40, ' + (0.6 + 0.4 * Math.sin(t * 25)) + ')';
-        ctx.fillRect(-w / 2 - 6, -2, 6, 5);
-        // little fins
-        ctx.fillStyle = '#333'; ctx.fillRect(-w / 2 + 2, h / 2 - 1, 10, 3); ctx.fillRect(w / 2 - 14, h / 2 - 1, 10, 3);
-        ctx.restore();
-    } else if (o.type === 'water') {
-        const g = ctx.createLinearGradient(0, o.y, 0, WORLD.h);
-        g.addColorStop(0, 'rgba(20, 120, 200, 0.92)'); g.addColorStop(1, 'rgba(5, 40, 110, 0.98)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.moveTo(0, WORLD.h);
-        for (let x = 0; x <= WORLD.w; x += 8) ctx.lineTo(x, o.y + Math.sin(x * 0.025 + t * 2) * 3);
-        ctx.lineTo(WORLD.w, WORLD.h); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2;
-        ctx.beginPath();
-        for (let x = 0; x <= WORLD.w; x += 8) { const y = o.y + Math.sin(x * 0.025 + t * 2) * 3; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.5;
-        for (let i = 1; i < 3; i++) {
-            ctx.beginPath();
-            for (let x = 0; x <= WORLD.w; x += 10) { const y = o.y + 10 * i + Math.sin(x * 0.02 - t * 1.5 + i) * 3; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-            ctx.stroke();
-        }
-    } else if (o.type === 'crab') {
-        const x = o.cx, y = o.y, step = Math.sin(t * 10) * 2;
-        ctx.strokeStyle = '#c1272d'; ctx.lineWidth = 2;
-        for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(x + s * 6, y - 5); ctx.lineTo(x + s * (11 + i * 3), y - (i === 1 ? step : -step) - 1); ctx.stroke(); }
-        ctx.fillStyle = '#e63946';
-        ctx.beginPath(); ctx.ellipse(x, y - 7, o.w / 2 - 3, 5, 0, 0, Math.PI * 2); ctx.fill();
-        for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(x + s * (o.w / 2 - 1), y - 11, 4, 0, Math.PI * 2); ctx.fill(); }
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(x - 4, y - 13, 2, 3); ctx.fillRect(x + 2, y - 13, 2, 3);
-    } else if (o.type === 'gull') {
-        const x = o.cx, y = o.cy, flap = Math.sin(t * 11) * 8, d = o.dir || 1;
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(x - 15, y - flap); ctx.quadraticCurveTo(x - 6, y + 2, x, y);
-        ctx.quadraticCurveTo(x + 6, y + 2, x + 15, y - flap);
-        ctx.stroke();
-        ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.ellipse(x, y + 1, 6, 3, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffb703'; ctx.beginPath(); ctx.moveTo(x + d * 5, y); ctx.lineTo(x + d * 10, y + 1); ctx.lineTo(x + d * 5, y + 3); ctx.fill();
-    }
-}
-
 /* ---------- undersea + forest (P40 draft, fixed: per-obstacle API, hanging log, current streaks) ---------- */
 function updateSeaForest(o, dt, t) {
     if (o.type === 'kelp') {
@@ -3770,26 +3651,6 @@ function updateSeaForest(o, dt, t) {
 function applyCurrent(o, dt) {
     if (o.type !== 'current' || taxi.landed) return;
     if (taxi.x >= o.x && taxi.x <= o.x + o.w && taxi.y >= o.y && taxi.y <= o.y + o.h) { taxi.vx += (o.fx || 0) * dt; taxi.vy += (o.fy || 0) * dt; }
-}
-function logEnds(o) {
-    // the log itself is the lower part of the pendulum (a log hung on two vines)
-    const a = o.angle || 0, l0 = o.len - (o.logLen || 70);
-    return { x1: o.x + Math.sin(a) * l0, y1: o.y + Math.cos(a) * l0, x2: o.x2, y2: o.y2 };
-}
-function checkSeaForest(o, t) {
-    if (o.type === 'kelp') {
-        if (o.x2 === undefined) updateSeaForest(o, 0, t);
-        if (segHitsTaxi(o.x1, o.y1, o.x2, o.y2, 5)) crash('TANGLED IN KELP');
-    } else if (o.type === 'swinglog') {
-        if (o.x2 === undefined) updateSeaForest(o, 0, t);
-        const e = logEnds(o);
-        if (segHitsTaxi(e.x1, e.y1, e.x2, e.y2, 7)) crash('HIT SWINGING LOG');
-    } else if (o.type === 'fish') {
-        const s = o.size || 20;
-        if (overlap(taxiBox(taxi), { x: o.cx - s * 0.8, y: o.cy - s * 0.35, w: s * 1.6, h: s * 0.7 })) crash('HIT FISH');
-    } else if (o.type === 'bird') {
-        if (overlap(taxiBox(taxi), { x: o.cx - 12, y: o.cy - 6, w: 24, h: 12 })) crash('HIT BIRD');
-    }
 }
 function drawSeaForest(ctx, o, t) {
     ctx.save();
@@ -3821,49 +3682,9 @@ function drawSeaForest(ctx, o, t) {
             const y = o.y + ((dRand(i, o.y) * o.h - t * 40) % o.h + o.h) % o.h;
             ctx.beginPath(); ctx.arc(x, y, 2 + dRand(i, 3) * 2, 0, Math.PI * 2); ctx.stroke();
         }
-    } else if (o.type === 'kelp') {
-        if (o.x2 === undefined) updateSeaForest(o, 0, t);
-        ctx.strokeStyle = '#2e8b57'; ctx.lineWidth = 6; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(o.x1, o.y1);
-        ctx.quadraticCurveTo(o.x - Math.sin(t * o.speed + o.x) * o.sway * 0.6, o.y - o.h * 0.5, o.x2, o.y2);
-        ctx.stroke();
-        ctx.fillStyle = '#3cb371';
-        for (let i = 1; i <= 5; i++) {
-            const r = i / 6, yy = o.y - o.h * r;
-            const xx = o.x + Math.sin(t * o.speed + o.x) * o.sway * r * r;
-            const s = i % 2 ? 1 : -1;
-            ctx.beginPath(); ctx.ellipse(xx + s * 9, yy, 10, 4, s * 0.5, 0, Math.PI * 2); ctx.fill();
-        }
-    } else if (o.type === 'fish') {
-        const s = o.size || 20, d = o.dir || 1, x = o.cx, y = o.cy;
-        ctx.translate(x, y); ctx.scale(d, 1);
-        ctx.fillStyle = o.color || (Math.floor(o.x) % 2 ? '#ff9f1c' : '#f72585');
-        ctx.beginPath(); ctx.ellipse(0, 0, s * 0.7, s * 0.32, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(-s * 0.6, 0); ctx.lineTo(-s * 1.0, -s * 0.3 + Math.sin(t * 12) * 2); ctx.lineTo(-s * 1.0, s * 0.3 + Math.sin(t * 12) * 2); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(s * 0.38, -s * 0.08, s * 0.09, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(s * 0.4, -s * 0.08, s * 0.045, 0, Math.PI * 2); ctx.fill();
-    } else if (o.type === 'swinglog') {
-        if (o.x2 === undefined) updateSeaForest(o, 0, t);
-        const e = logEnds(o);
-        ctx.strokeStyle = '#8d6e4a'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(o.x - 20, o.y); ctx.lineTo(e.x1, e.y1); ctx.moveTo(o.x + 20, o.y); ctx.lineTo(e.x2, e.y2); ctx.stroke();
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = '#6b4226'; ctx.lineWidth = 14;
-        ctx.beginPath(); ctx.moveTo(e.x1, e.y1); ctx.lineTo(e.x2, e.y2); ctx.stroke();
-        ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 3;
-        const nx = Math.cos(o.angle || 0) * 3, ny = -Math.sin(o.angle || 0) * 3;
-        ctx.beginPath(); ctx.moveTo(e.x1 + nx, e.y1 + ny); ctx.lineTo(e.x2 + nx, e.y2 + ny); ctx.stroke();
-        ctx.fillStyle = '#c8a165';
-        ctx.beginPath(); ctx.arc(e.x2, e.y2, 6, 0, Math.PI * 2); ctx.fill();
-    } else if (o.type === 'bird') {
-        const x = o.cx, y = o.cy, flap = Math.sin(t * 14) * 6;
-        ctx.strokeStyle = '#2b2b3a'; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.moveTo(x - 11, y - flap); ctx.lineTo(x, y); ctx.lineTo(x + 11, y - flap); ctx.stroke();
-        ctx.fillStyle = '#3a3a4d'; ctx.beginPath(); ctx.ellipse(x, y + 1, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
 }
-
 /* ---------- volcano (P40 draft, fixed: fireball direction, eruption timing, lava reset) ---------- */
 function updateVolcano(o, dt, t) {
     if (o.type === 'lava') {
@@ -3877,60 +3698,381 @@ function updateVolcano(o, dt, t) {
         o.warn = !o.active && ph > o.period - 0.6;
     }
 }
-function checkVolcano(o, t) {
-    if (o.type === 'lava') {
-        if (taxiBox(taxi).b > o.y + 2) crash('FELL IN LAVA');
-    } else if (o.type === 'fireball' && o.active) {
-        if (segDist(o.cx, o.cy, taxi.x, taxi.y - 4, taxi.x, taxi.y + 6) < o.r + 15) crash('HIT FIREBALL');
+/* ---------- rev 9.3: every lethal hazard is drawn and tested from the same filled shapes ---------- */
+const LETHAL_HAZARDS = {
+    slider: 'HIT SLIDING BARRIER', laser: 'HIT LASER', rotor: 'HIT ROTOR', asteroid: 'HIT ASTEROID',
+    well: 'GRAVITY WELL', tesla: 'ZAPPED', ewall: 'ELECTRIFIED WALL', car: 'HIT FLYING CAR',
+    water: 'SPLASHED', crab: 'PINCHED BY CRAB', gull: 'HIT GULL', kelp: 'TANGLED IN KELP',
+    fish: 'HIT FISH', swinglog: 'HIT SWINGING LOG', bird: 'HIT BIRD', lava: 'FELL IN LAVA',
+    fireball: 'HIT FIREBALL', icicle: 'HIT BY ICICLE', crane: 'HIT CRANE',
+    reconfigWall: 'HIT SHIFTING WALL', mine: 'HIT MINE'
+};
+function hzPoly(points) {
+    let area = 0;
+    for (let i = 0; i < points.length; i++) {
+        const a = points[i], b = points[(i + 1) % points.length];
+        area += a[0] * b[1] - b[0] * a[1];
+    }
+    return area < 0 ? points.slice().reverse() : points;
+}
+function hzRect(x, y, w, h) { return [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]; }
+function hzEllipse(x, y, rx, ry, n = 24) {
+    const p = [];
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p.push([x + Math.cos(a) * rx, y + Math.sin(a) * ry]); }
+    return p;
+}
+function hzCapsule(x1, y1, x2, y2, r) {
+    const a = Math.atan2(y2 - y1, x2 - x1), p = [];
+    for (let i = 0; i <= 10; i++) { const q = a - Math.PI / 2 + i / 10 * Math.PI; p.push([x2 + Math.cos(q) * r, y2 + Math.sin(q) * r]); }
+    for (let i = 0; i <= 10; i++) { const q = a + Math.PI / 2 + i / 10 * Math.PI; p.push([x1 + Math.cos(q) * r, y1 + Math.sin(q) * r]); }
+    return p;
+}
+function isLethalHazard(o) { return Object.prototype.hasOwnProperty.call(LETHAL_HAZARDS, o.type); }
+function hazardState(o) {
+    const t = G.levelTime || 0;
+    if (o.type === 'laser') {
+        const ph = ((o.timer || 0) / (o.period || 3)) % 1;
+        return o.active ? 'on' : (ph > 0.5 && ph > 1 - 0.4 / (o.period || 3) ? 'warn' : 'off');
+    }
+    if (o.type === 'tesla' || o.type === 'ewall') {
+        const ph = cyclePhase(o, t);
+        return ph < o.onTime ? 'on' : (ph >= o.period - 0.5 ? 'warn' : 'off');
+    }
+    if (o.type === 'fireball') return o.active ? 'on' : (o.warn ? 'warn' : 'off');
+    if (o.type === 'icicle') return o.state === 'shatter' ? 'off' : 'on';
+    return 'on';
+}
+// Geometry of the hazard, regardless of whether a timed hazard is currently active.
+function hazardShape(o) {
+    const t = G.levelTime || 0, p = [];
+    const add = (...shapes) => { for (const s of shapes) p.push(hzPoly(s)); };
+    const x = o.cx === undefined ? o.x : o.cx, y = o.cy === undefined ? o.y : o.cy;
+    const d = o.dir || 1;
+    const local = (pts, ox = x, oy = y, dir = d) => pts.map(q => [ox + q[0] * dir, oy + q[1]]);
+    switch (o.type) {
+        case 'slider':
+            add(hzRect(o.curX === undefined ? o.x : o.curX, o.curY === undefined ? o.y : o.curY, o.w, o.h)); break;
+        case 'reconfigWall':
+            add(hzRect(o.curX === undefined ? o.x0 : o.curX, o.curY === undefined ? o.y0 : o.curY, o.w, o.h)); break;
+        case 'laser':
+            add(hzCapsule(o.x1, o.y1, o.x2, o.y2, 4)); break;
+        case 'rotor': {
+            const cx = o.cx, cy = o.cy, a = o.angle || 0;
+            add(hzCapsule(cx - Math.cos(a) * o.len, cy - Math.sin(a) * o.len, cx + Math.cos(a) * o.len, cy + Math.sin(a) * o.len, 5));
+            add(hzEllipse(cx, cy, 8, 8)); break;
+        }
+        case 'asteroid':
+            if (o.poly) add(o.poly.map(q => [q.x, q.y]));
+            else add(hzEllipse(o.x, o.y, o.r, o.r, 32));
+            break;
+        case 'well':
+            add(hzEllipse(o.x, o.y, 24, 24, 32)); break;
+        case 'tesla': {
+            const top = o.y - o.h, end = teslaEnd(o);
+            add(hzRect(o.x - 12, o.y - 7, 24, 7));
+            add(hzRect(o.x - 6, top, 12, o.h));
+            add(hzEllipse(o.x, top, 8, 8));
+            add(hzCapsule(o.x, top, end.x, end.y, 6));
+            break;
+        }
+        case 'ewall':
+            add(hzRect(o.x, o.y, o.w, o.h)); break;
+        case 'car': {
+            const w = o.w, h = o.h, dir = (o.vx || 0) < 0 ? -1 : 1;
+            add(local([[-w / 2, h / 2], [-w / 2, 0], [-w / 4, -h / 2], [w / 4, -h / 2], [w / 2, 0], [w / 2, h / 2]],
+                o.x + w / 2, o.y + h / 2, dir));
+            break;
+        }
+        case 'water': case 'lava': {
+            const top = o.y + 2;
+            add(hzRect(0, top, WORLD.w, Math.max(0, WORLD.h - top)));
+            break;
+        }
+        case 'crab': {
+            const cx = x, cy = o.y, w = o.w || 26;
+            add(hzEllipse(cx, cy - 6, w / 2 - 2, 6));
+            for (const s of [-1, 1]) {
+                add(hzCapsule(cx + s * 6, cy - 6, cx + s * (w / 2 - 3), cy - 11, 2.5));
+                add(hzEllipse(cx + s * (w / 2 - 3), cy - 11, 4, 4, 12));
+                add(local([[s * 5, -5], [s * 9, -5], [s * (w / 2), 0], [s * (w / 2 - 4), 0]], cx, cy, 1));
+            }
+            break;
+        }
+        case 'gull': case 'bird': {
+            const f = Math.sin(t * (o.type === 'bird' ? 14 : 11)) * 6;
+            const span = o.type === 'gull' ? (o.w || 30) / 2 : 13;
+            add(local([[0, -2], [-span, -f - 3], [-span, -f + 3], [0, 5]]));
+            add(local([[0, -2], [span, -f - 3], [span, -f + 3], [0, 5]]));
+            add(hzEllipse(x, y + 1, 7, 5));
+            add(local([[5, -1], [11, 1], [5, 3]]));
+            break;
+        }
+        case 'kelp': {
+            const sw = Math.sin(t * (o.speed || 1.1) + o.x) * o.sway;
+            const pts = [];
+            for (let i = 0; i <= 8; i++) {
+                const u = i / 8;
+                // Curved stalk; the same curve is used for collision.
+                pts.push([o.x + sw * (2 * u * u - u), o.y - o.h * u]);
+            }
+            for (let i = 0; i < 8; i++) add(hzCapsule(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], 4.5));
+            for (let i = 1; i <= 5; i++) {
+                const u = i / 6, xx = o.x + sw * (2 * u * u - u), yy = o.y - o.h * u, s = i % 2 ? 1 : -1;
+                add([[xx, yy + 7], [xx + s * 15, yy - 5], [xx + s * 5, yy - 8], [xx, yy - 3]]);
+            }
+            break;
+        }
+        case 'fish': {
+            const s = o.size || 20, tail = Math.sin(t * 12) * 1.5;
+            add(hzEllipse(x + d * s * 0.12, y, s * 0.68, s * 0.35));
+            add(local([[-s * 0.35, 0], [-s, -s * 0.38 + tail], [-s, s * 0.38 + tail]]));
+            break;
+        }
+        case 'swinglog': {
+            const a = o.angle || 0, l0 = o.len - (o.logLen || 70);
+            const sx = o.x + Math.sin(a) * l0, sy = o.y + Math.cos(a) * l0;
+            const ex = o.x + Math.sin(a) * o.len, ey = o.y + Math.cos(a) * o.len;
+            add(hzCapsule(o.x, o.y, sx, sy, 3));
+            add(hzCapsule(sx, sy, ex, ey, 8));
+            break;
+        }
+        case 'fireball': {
+            const cx = x, cy = y, r = o.r || 11;
+            add(hzEllipse(cx, cy, r, r));
+            add([[cx - r * 0.8, cy + r * 0.45], [cx + r * 0.8, cy + r * 0.45], [cx, cy + r * 1.65]]);
+            break;
+        }
+        case 'icicle': {
+            const iy = o.fallY === undefined ? o.y : o.fallY, ix = o.x + (o.shakeX || 0);
+            add([[ix - 6, iy], [ix + 6, iy], [ix + 3.5, iy + o.len * 0.55], [ix, iy + o.len], [ix - 3.5, iy + o.len * 0.55]]);
+            break;
+        }
+        case 'crane': {
+            const q = cranePose(o, t);
+            // The moving trolley, cable and container form one solid hazard.
+            add(hzRect(q.trolleyX - 10, o.y - 4, 20, 8));
+            add(hzCapsule(q.trolleyX, o.y, q.contX, q.contY + 1, 3));
+            add(hzRect(q.contX - o.w / 2, q.contY, o.w, o.h));
+            break;
+        }
+        case 'mine': {
+            const r = o.r || 12;
+            add(hzEllipse(x, y, r * 0.85, r * 0.85));
+            for (let i = 0; i < 8; i++) {
+                const a = i * Math.PI / 4;
+                const at = (rr, b) => [x + Math.cos(b) * rr, y + Math.sin(b) * rr];
+                add([at(r * 0.6, a - 0.32), at(r * 1.25, a), at(r * 0.6, a + 0.32)]);
+            }
+            break;
+        }
+    }
+    return p;
+}
+function hazardPolygons(o) {
+    return isLethalHazard(o) && hazardState(o) === 'on' ? hazardShape(o) : [];
+}
+function hazardHitsBox(polys, b) {
+    for (const p of polys) {
+        if (p.length < 3) continue;
+        const separated = (ax, ay) => {
+            if (ax === 0 && ay === 0) return false;
+            let min = Infinity, max = -Infinity;
+            for (const q of p) { const v = q[0] * ax + q[1] * ay; if (v < min) min = v; if (v > max) max = v; }
+            const c1 = b.l * ax, c2 = b.r * ax, c3 = b.t * ay, c4 = b.b * ay;
+            const bmin = Math.min(c1, c2) + Math.min(c3, c4), bmax = Math.max(c1, c2) + Math.max(c3, c4);
+            return max <= bmin || bmax <= min;
+        };
+        if (separated(1, 0) || separated(0, 1)) continue;
+        let hit = true;
+        for (let i = 0; i < p.length; i++) {
+            const a = p[i], c = p[(i + 1) % p.length];
+            if (separated(-(c[1] - a[1]), c[0] - a[0])) { hit = false; break; }
+        }
+        if (hit) return true;
+    }
+    return false;
+}
+function checkSolidHazard(o) {
+    if (G.state !== 'playing' || !isLethalHazard(o)) return;
+    if (hazardState(o) !== 'on') return;
+    if ((o.type === 'water' || o.type === 'lava')) {
+        if (taxiBox(taxi).b > o.y + 2) crash(LETHAL_HAZARDS[o.type]);
+        return;
+    }
+    if (hazardHitsBox(hazardPolygons(o), taxiBox(taxi))) crash(LETHAL_HAZARDS[o.type]);
+}
+function hzPath(ctx, polys) {
+    ctx.beginPath();
+    for (const p of polys) {
+        if (!p.length) continue;
+        ctx.moveTo(p[0][0], p[0][1]);
+        for (let i = 1; i < p.length; i++) ctx.lineTo(p[i][0], p[i][1]);
+        ctx.closePath();
     }
 }
-function drawVolcano(ctx, o, t) {
-    if (o.type === 'lava') {
-        const g = ctx.createLinearGradient(0, o.y, 0, WORLD.h);
-        g.addColorStop(0, '#ff7b00'); g.addColorStop(0.25, '#e63900'); g.addColorStop(1, '#6a040f');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.moveTo(0, WORLD.h);
-        for (let x = 0; x <= WORLD.w; x += 8) ctx.lineTo(x, o.y + Math.sin(x * 0.03 + t * 2.5) * 3);
-        ctx.lineTo(WORLD.w, WORLD.h); ctx.closePath(); ctx.fill();
+const HAZARD_COLORS = {
+    slider: ['#e8590c', '#ffd8a8'], reconfigWall: ['#087f9f', '#b9f4ff'], laser: ['#e60023', '#ffb3bd'],
+    rotor: ['#d62828', '#ffe3e3'], asteroid: ['#9c7658', '#e2c2a4'], well: ['#7b2cbf', '#e0aaff'],
+    tesla: ['#00b4d8', '#e8feff'], ewall: ['#00b4d8', '#e8feff'], car: ['#ffd23f', '#fff3b0'],
+    water: ['#1478c8', '#8dd8ff'], lava: ['#ef4f0d', '#ffe066'], crab: ['#e63946', '#ffb3b8'],
+    gull: ['#f1f3f5', '#9aa5b1'], bird: ['#c77dff', '#f0d4ff'], kelp: ['#2fa866', '#a5e8ad'],
+    fish: ['#ff9f1c', '#ffe0a3'], swinglog: ['#a66b38', '#e2b887'], fireball: ['#ff7b00', '#ffe066'],
+    icicle: ['#9edcff', '#ffffff'], crane: ['#c98b20', '#ffe29a'], mine: ['#b5173b', '#ffb3c1']
+};
+function drawSolidHazard(ctx, o) {
+    const t = G.levelTime || 0, state = hazardState(o);
+    const polys = hazardShape(o);
+    let colors = HAZARD_COLORS[o.type];
+    if (o.type === 'car' && o.color) colors = [o.color, colors[1]];
+    if (o.type === 'fish') colors = [o.color || (Math.floor(o.x) % 2 ? '#ff9f1c' : '#f72585'), '#ffffff'];
+    ctx.save();
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.shadowBlur = 0; ctx.setLineDash([]);
+
+    if (o.requiredGate) {
+        const warn = state === 'warn', live = state === 'on';
+        ctx.textAlign = 'center'; ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = live ? '#ff6b6b' : warn ? '#ffe14d' : '#3dff8a';
+        ctx.fillText(live ? 'WAIT - GATE ON' : warn ? 'GATE STARTING' : 'GATE OFF - GO', o.x - 112, o.y + o.h / 2 - 34);
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(61,255,138,0.55)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(o.x - 95, o.y + o.h / 2, 32, 21, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+    }
+    if (o.type === 'well') {
+        // Outer field only pulls the cab; the filled centre is deadly.
         ctx.save();
-        ctx.shadowBlur = 14; ctx.shadowColor = '#ffba08';
-        ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 3;
-        ctx.beginPath();
-        for (let x = 0; x <= WORLD.w; x += 8) { const y = o.y + Math.sin(x * 0.03 + t * 2.5) * 3; if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
-        ctx.stroke();
-        ctx.restore();
-        for (let i = 0; i < 12; i++) {
-            const bx = dRand(i, 5) * WORLD.w;
-            const depth = Math.max(10, WORLD.h - o.y);
-            const by = o.y + ((dRand(i, 9) * depth + t * 18) % depth);
-            const r = 3 + (Math.sin(t * 4 + i) + 1) * 2;
-            ctx.fillStyle = 'rgba(255, 214, 10, 0.7)';
-            ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
-        }
-    } else if (o.type === 'fireball') {
-        // vent
-        ctx.fillStyle = '#1a1a1a';
-        ctx.beginPath(); ctx.moveTo(o.x - 18, o.y + 2); ctx.lineTo(o.x - 10, o.y - 8); ctx.lineTo(o.x + 10, o.y - 8); ctx.lineTo(o.x + 18, o.y + 2); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = o.warn ? '#ffdd55' : '#ff6b00';
-        ctx.fillRect(o.x - 9, o.y - 9, 18, 4);
-        if (!o.active) return;
-        ctx.save();
-        for (let i = 1; i <= 4; i++) {
-            ctx.fillStyle = 'rgba(255, ' + (120 - i * 15) + ', 0, ' + (0.35 - i * 0.07) + ')';
-            ctx.beginPath(); ctx.arc(o.cx, o.cy + i * o.r * 0.9, o.r * (1 - i * 0.15), 0, Math.PI * 2); ctx.fill();
-        }
-        const g = ctx.createRadialGradient(o.cx, o.cy, 0, o.cx, o.cy, o.r * 1.6);
-        g.addColorStop(0, '#fff7b0'); g.addColorStop(0.4, '#ffb703'); g.addColorStop(1, 'rgba(255, 69, 0, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(o.cx, o.cy, o.r * 1.6, 0, Math.PI * 2); ctx.fill();
+        ctx.setLineDash([3, 9]); ctx.strokeStyle = 'rgba(190,140,255,0.35)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
     }
+    if (state !== 'on') {
+        if (o.type === 'icicle' || (o.type === 'fireball' && state === 'off')) { ctx.restore(); return; }
+        ctx.strokeStyle = state === 'warn' ? 'rgba(255,225,77,0.95)' : 'rgba(110,255,160,0.65)';
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.lineWidth = state === 'warn' ? 1.8 : 1.2;
+        ctx.setLineDash(state === 'warn' ? [6, 4] : [3, 6]);
+        if (o.type === 'laser' || o.type === 'tesla' || o.type === 'ewall') {
+            let x1, y1, x2, y2;
+            if (o.type === 'laser') { x1 = o.x1; y1 = o.y1; x2 = o.x2; y2 = o.y2; }
+            else if (o.type === 'tesla') { const e = teslaEnd(o); x1 = o.x; y1 = o.y - o.h; x2 = e.x; y2 = e.y; }
+            else if (o.w >= o.h) { x1 = o.x; y1 = o.y + o.h / 2; x2 = o.x + o.w; y2 = y1; }
+            else { x1 = o.x + o.w / 2; y1 = o.y; x2 = x1; y2 = o.y + o.h; }
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            if (o.type === 'tesla') { hzPath(ctx, polys.slice(0, 3)); ctx.stroke(); }
+            if (state === 'warn' && o.type !== 'tesla') { hzPath(ctx, polys); ctx.stroke(); }
+        } else {
+            hzPath(ctx, polys); ctx.stroke();
+        }
+        ctx.restore(); return;
+    }
+
+    hzPath(ctx, polys);
+    if (o.type === 'water' || o.type === 'lava') {
+        const top = o.y + 2, g = ctx.createLinearGradient(0, top, 0, Math.max(top + 1, WORLD.h));
+        g.addColorStop(0, o.type === 'water' ? '#1686d9' : '#ff8c1a');
+        g.addColorStop(1, o.type === 'water' ? '#073b82' : '#a4160a');
+        ctx.fillStyle = g;
+    } else ctx.fillStyle = colors[0];
+    ctx.fill('nonzero');
+    ctx.clip('nonzero');
+
+    const line = (pts, color, width = 2) => {
+        ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = 'round';
+        ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke();
+    };
+    const dot = (x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+    const box = (x, y, w, h, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); };
+
+    const xs = polys.flat().map(q => q[0]), ys = polys.flat().map(q => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const cx = o.cx === undefined ? o.x : o.cx, cy = o.cy === undefined ? o.y : o.cy, d = o.dir || 1;
+
+    if (o.type === 'slider' || o.type === 'reconfigWall') {
+        for (let i = x0 - (y1 - y0); i < x1 + (y1 - y0); i += 14)
+            line([[i, y1], [i + (y1 - y0), y0]], o.type === 'slider' ? '#5c240d' : '#064866', 4);
+    } else if (o.type === 'laser') {
+        line([[o.x1, o.y1], [o.x2, o.y2]], '#fff1d6', 3);
+    } else if (o.type === 'ewall' || o.type === 'tesla') {
+        let ax, ay, bx, by;
+        if (o.type === 'tesla') { const e = teslaEnd(o); ax = o.x; ay = o.y - o.h; bx = e.x; by = e.y; }
+        else if (o.w >= o.h) { ax = o.x; ay = o.y + o.h / 2; bx = o.x + o.w; by = ay; }
+        else { ax = o.x + o.w / 2; ay = o.y; bx = ax; by = o.y + o.h; }
+        const len = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / len, ny = (bx - ax) / len;
+        const n = Math.max(2, Math.ceil(len / 10)), tick = Math.floor(t * 18), pts = [];
+        for (let i = 0; i <= n; i++) {
+            const u = i / n, j = i === 0 || i === n ? 0 : (dRand(i + tick * 7, o.x) - 0.5) * 5;
+            pts.push([ax + (bx - ax) * u + nx * j, ay + (by - ay) * u + ny * j]);
+        }
+        line(pts, '#ffffff', 2);
+        if (o.type === 'tesla') {
+            box(o.x - 12, o.y - o.h, 24, o.h, '#9c5d32');
+            for (let yy = o.y - 6; yy > o.y - o.h + 5; yy -= 6) line([[o.x - 12, yy], [o.x + 12, yy - 2]], '#e0a36b', 2);
+            dot(o.x, o.y - o.h, 6, '#e8feff');
+        }
+    } else if (o.type === 'water' || o.type === 'lava') {
+        for (let k = 0; k < 3; k++) {
+            const pts = [];
+            for (let xx = 0; xx <= WORLD.w; xx += 10) pts.push([xx, o.y + 2 + (k === 0 ? 1 : k * 10 + Math.sin(xx * 0.025 - t * 1.8 + k) * 2)]);
+            line(pts, k === 0 ? colors[1] : (o.type === 'water' ? '#3d9de0' : '#ffb000'), k === 0 ? 3 : 1.5);
+        }
+        if (o.type === 'lava') for (let i = 0; i < 12; i++) {
+            const depth = Math.max(10, WORLD.h - o.y);
+            dot(dRand(i, 5) * WORLD.w, o.y + 5 + ((dRand(i, 9) * depth + t * 18) % depth), 3, '#ffd60a');
+        }
+    } else if (o.type === 'car') {
+        const dir = (o.vx || 0) < 0 ? -1 : 1, x = o.x + o.w / 2;
+        box(x - o.w / 6, o.y + 3, o.w / 3, o.h / 3, '#173d5c');
+        box(dir > 0 ? o.x + o.w - 5 : o.x, o.y + o.h * 0.55, 5, 4, '#ffffff');
+        line([[o.x + 3, o.y + o.h - 4], [o.x + o.w - 3, o.y + o.h - 4]], '#333333', 3);
+    } else if (o.type === 'asteroid') {
+        dot(o.x - o.r * 0.3, o.y - o.r * 0.2, o.r * 0.25, '#70523d');
+        dot(o.x + o.r * 0.35, o.y + o.r * 0.25, o.r * 0.2, '#70523d');
+        dot(o.x + o.r * 0.2, o.y - o.r * 0.45, o.r * 0.12, '#b89575');
+    } else if (o.type === 'well') {
+        dot(o.x, o.y, 16, '#3c096c'); dot(o.x, o.y, 9, '#10051c');
+    } else if (o.type === 'fireball') {
+        dot(cx, cy, (o.r || 11) * 0.65, '#ffba08'); dot(cx, cy, (o.r || 11) * 0.32, '#fff7b0');
+    } else if (o.type === 'fish') {
+        const s = o.size || 20;
+        dot(cx + d * s * 0.43, cy - s * 0.1, 3, '#ffffff'); dot(cx + d * s * 0.46, cy - s * 0.1, 1.5, '#111111');
+        line([[cx - d * s * 0.1, cy - s * 0.35], [cx - d * s * 0.1, cy + s * 0.35]], '#8c3b16', 2);
+    } else if (o.type === 'bird' || o.type === 'gull') {
+        dot(cx + d * 3, cy - 1, 1.8, '#111111');
+    } else if (o.type === 'crab') {
+        dot(cx - 3, o.y - 9, 1.6, '#ffffff'); dot(cx + 3, o.y - 9, 1.6, '#ffffff');
+    } else if (o.type === 'swinglog') {
+        const a = o.angle || 0, l0 = o.len - (o.logLen || 70);
+        const sx = o.x + Math.sin(a) * l0, sy = o.y + Math.cos(a) * l0;
+        line([[o.x, o.y], [sx, sy]], '#c7a77c', 6);
+        dot(o.x + Math.sin(a) * o.len, o.y + Math.cos(a) * o.len, 5.5, '#e2b887');
+    } else if (o.type === 'crane') {
+        const q = cranePose(o, t);
+        box(q.contX - o.w / 2, q.contY, o.w, o.h, '#c44536');
+        for (let i = -o.w / 2 + 6; i < o.w / 2; i += 8) line([[q.contX + i, q.contY + 3], [q.contX + i, q.contY + o.h - 3]], '#7f2b22', 2);
+    } else if (o.type === 'mine') {
+        dot(cx, cy, (o.r || 12) * 0.6, '#3d3d4d');
+        dot(cx, cy, 3.5, Math.sin(t * 8) > 0 ? '#ff4d4d' : '#ffb347');
+    } else if (o.type === 'rotor') {
+        dot(o.cx, o.cy, 5, '#ffffff');
+    } else if (o.type === 'icicle') {
+        const ix = o.x + (o.shakeX || 0), iy = o.fallY === undefined ? o.y : o.fallY;
+        line([[ix - 2, iy + 2], [ix, iy + o.len - 3]], o.state === 'warn' ? '#ff6b4a' : '#ffffff', 2);
+    }
+
+    if (o.type !== 'water' && o.type !== 'lava') {
+        hzPath(ctx, polys);
+        ctx.strokeStyle = colors[1]; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+        // Resetting the union path can show internal seams on overlapping parts;
+        // use a darker base edge only where it remains subtle.
+        ctx.globalAlpha = 0.65;
+        ctx.stroke();
+    }
+    ctx.restore();
 }
 
 /* ---------- dispatch ---------- */
 function updateThemeObstacle(o, dt, t) {
-    if (o.type === 'tesla' || o.type === 'ewall') updateElectric(o, dt, t);
-    else if (o.type === 'car' || o.type === 'crab' || o.type === 'gull') updateCityBeach(o, dt, t);
+    if (o.type === 'car' || o.type === 'crab' || o.type === 'gull') updateCityBeach(o, dt, t);
     else if (o.type === 'kelp' || o.type === 'fish' || o.type === 'swinglog' || o.type === 'bird') updateSeaForest(o, dt, t);
     else if (o.type === 'lava' || o.type === 'fireball') updateVolcano(o, dt, t);
     else if (o.type === 'icicle') updateIcicle(o, dt, t);
@@ -3939,14 +4081,10 @@ function updateThemeObstacle(o, dt, t) {
     else if (o.type === 'turbo' || o.type === 'mine' || o.type === 'gem') updateRev9Obstacle(o, dt, t);
 }
 function checkThemeObstacle(o, t) {
-    if (o.type === 'tesla' || o.type === 'ewall') checkElectric(o, t);
-    else if (o.type === 'car' || o.type === 'water' || o.type === 'crab' || o.type === 'gull') checkCityBeach(o, t);
-    else if (o.type === 'kelp' || o.type === 'fish' || o.type === 'swinglog' || o.type === 'bird') checkSeaForest(o, t);
-    else if (o.type === 'lava' || o.type === 'fireball') checkVolcano(o, t);
-    else if (o.type === 'icicle') checkIcicle(o, t);
-    else if (o.type === 'crane') checkCrane(o, t);
-    else if (o.type === 'reconfigWall' || o.type === 'teleporter' || o.type === 'turbo' || o.type === 'mine' || o.type === 'gem') checkRev9Obstacle(o, t);
+    if (isLethalHazard(o)) checkSolidHazard(o);
+    else if (o.type === 'teleporter' || o.type === 'turbo' || o.type === 'gem') checkRev9Obstacle(o, t);
 }
+
 function drawIceBackground(ctx, t) {
     // Deep blue gradient background
     vGrad(ctx, [
@@ -4103,113 +4241,6 @@ function updateIcicle(o, dt, t) {
         if (o.fallY + o.len >= 510) o.state = 'shatter';
     } else { o.state = 'shatter'; o.fallY = 510 - o.len; }
 }
-function checkIcicle(o, t) {
-    if (o.state !== 'fall') return;
-    const iy = o.fallY === undefined ? o.y : o.fallY;
-    const rect = { x: o.x - 4.5, y: iy, w: 9, h: o.len };
-    if (overlap(taxiBox(taxi), rect)) crash('HIT BY ICICLE');
-}
-function drawIcicle(ctx, o, t) {
-    const cycleTime = o.period || 3.0;
-    const localT = ((t + o.phase) % cycleTime);
-
-    if (o.state === 'hang' || o.state === 'warn') {
-        const sx = o.shakeX || 0;
-        const baseY = o.y;
-
-        // Icicle body
-        const grad = ctx.createLinearGradient(o.x + sx, baseY, o.x + sx, baseY + o.len);
-        grad.addColorStop(0, 'rgba(180, 230, 255, 0.9)');
-        grad.addColorStop(0.5, 'rgba(120, 200, 250, 0.8)');
-        grad.addColorStop(1, 'rgba(80, 170, 230, 0.6)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(o.x + sx - 5, baseY);
-        ctx.lineTo(o.x + sx, baseY + o.len);
-        ctx.lineTo(o.x + sx + 5, baseY);
-        ctx.closePath();
-        ctx.fill();
-
-        // Highlight edge
-        ctx.strokeStyle = 'rgba(220, 245, 255, 0.6)';
-        ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        ctx.moveTo(o.x + sx - 3, baseY + 2);
-        ctx.lineTo(o.x + sx, baseY + o.len - 2);
-        ctx.stroke();
-
-        // Warning indicator: red flash/cracks
-        if (o.state === 'warn') {
-            ctx.save();
-            ctx.strokeStyle = 'rgba(255, 100, 80, 0.8)';
-            ctx.lineWidth = 1.5;
-            // Crack lines
-            ctx.beginPath();
-            ctx.moveTo(o.x + sx - 2, baseY + o.len * 0.3);
-            ctx.lineTo(o.x + sx + 1, baseY + o.len * 0.5);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(o.x + sx + 2, baseY + o.len * 0.4);
-            ctx.lineTo(o.x + sx - 1, baseY + o.len * 0.6);
-            ctx.stroke();
-
-            // Warning glow
-            const wGlow = ctx.createRadialGradient(o.x + sx, baseY + o.len * 0.5, 0, o.x + sx, baseY + o.len * 0.5, 12);
-            wGlow.addColorStop(0, 'rgba(255, 80, 50, 0.3)');
-            wGlow.addColorStop(1, 'rgba(255, 50, 30, 0)');
-            ctx.fillStyle = wGlow;
-            ctx.beginPath();
-            ctx.arc(o.x + sx, baseY + o.len * 0.5, 12, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-        }
-
-        // Attachment point at ceiling
-        ctx.fillStyle = 'rgba(160, 210, 240, 0.7)';
-        ctx.beginPath();
-        ctx.arc(o.x + sx, baseY, 3, 0, Math.PI * 2);
-        ctx.fill();
-
-    } else if (o.state === 'fall') {
-        const iy = o.fallY || o.y;
-
-        // Falling icicle
-        const grad = ctx.createLinearGradient(o.x, iy, o.x, iy + o.len);
-        grad.addColorStop(0, 'rgba(180, 230, 255, 0.9)');
-        grad.addColorStop(1, 'rgba(80, 170, 230, 0.7)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.moveTo(o.x - 5, iy);
-        ctx.lineTo(o.x, iy + o.len);
-        ctx.lineTo(o.x + 5, iy);
-        ctx.closePath();
-        ctx.fill();
-
-        // Motion blur trail
-        ctx.fillStyle = 'rgba(150, 210, 255, 0.2)';
-        ctx.beginPath();
-        ctx.moveTo(o.x - 3, iy - 15);
-        ctx.lineTo(o.x, iy);
-        ctx.lineTo(o.x + 3, iy - 15);
-        ctx.closePath();
-        ctx.fill();
-
-    } else if (o.state === 'shatter') {
-        ctx.fillStyle = 'rgba(190, 235, 255, 0.75)';
-        for (let i = 0; i < 5; i++) { const sx = o.x - 12 + i * 6; ctx.beginPath(); ctx.moveTo(sx, 508); ctx.lineTo(sx + 3, 503 - (i % 2) * 3); ctx.lineTo(sx + 5, 509); ctx.closePath(); ctx.fill(); }
-        // Shards
-        ctx.fillStyle = 'rgba(180, 230, 255, 0.7)';
-        for (const sh of (o.shards || [])) {
-            ctx.beginPath();
-            ctx.moveTo(sh.x, sh.y);
-            ctx.lineTo(sh.x + 3, sh.y - 2);
-            ctx.lineTo(sh.x + 1, sh.y + 3);
-            ctx.closePath();
-            ctx.fill();
-        }
-    }
-}
-
 // TASK B2: Shipyard theme (orbital shipyard / asteroid mine)
 
 function drawShipyardBackground(ctx, t) {
@@ -4379,112 +4410,9 @@ function cranePose(o, t) {
     return { trolleyX, contX, contY };
 }
 function updateCrane(o, dt, t) { o.pose = cranePose(o, t); }
-function checkCrane(o, t) {
-    const p = cranePose(o, t);
-    if (segHitsTaxi(p.trolleyX, o.y, p.contX, p.contY, 2)) { crash('HIT CRANE'); return; }
-    if (overlap(taxiBox(taxi), { x: p.contX - o.w / 2, y: p.contY, w: o.w, h: o.h })) crash('HIT CRANE');
-}
-function drawCrane(ctx, o, t) {
-    const range = o.x2 - o.x;
-    const pose = cranePose(o, t);
-    const trolleyX = pose.trolleyX;
-    const cableEndY = pose.contY;
-
-    // Rail (top beam)
-    ctx.save();
-    ctx.strokeStyle = '#5a6070';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(o.x - 10, o.y);
-    ctx.lineTo(o.x2 + 10, o.y);
-    ctx.stroke();
-
-    // Rail detail
-    ctx.strokeStyle = 'rgba(100, 120, 150, 0.5)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(o.x - 10, o.y - 2);
-    ctx.lineTo(o.x2 + 10, o.y - 2);
-    ctx.stroke();
-
-    // Rail supports
-    ctx.strokeStyle = '#4a5060';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(o.x - 10, o.y);
-    ctx.lineTo(o.x - 10, o.y - 20);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(o.x2 + 10, o.y);
-    ctx.lineTo(o.x2 + 10, o.y - 20);
-    ctx.stroke();
-
-    // Trolley
-    ctx.fillStyle = '#6a7080';
-    ctx.beginPath();
-    ctx.roundRect(trolleyX - 8, o.y - 4, 16, 8, 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(140, 160, 190, 0.6)';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.roundRect(trolleyX - 8, o.y - 4, 16, 8, 2);
-    ctx.stroke();
-
-    // Trolley wheels
-    ctx.fillStyle = '#8a9099';
-    ctx.beginPath();
-    ctx.arc(trolleyX - 5, o.y - 4, 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(trolleyX + 5, o.y - 4, 2, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Cable
-    const contX = pose.contX;
-    ctx.strokeStyle = 'rgba(160, 170, 190, 0.8)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(trolleyX, o.y + 4);
-    ctx.lineTo(contX, cableEndY);
-    ctx.stroke();
-
-    // Container
-    const contGrad = ctx.createLinearGradient(contX - o.w / 2, cableEndY, contX - o.w / 2, cableEndY + o.h);
-    contGrad.addColorStop(0, '#7a4030');
-    contGrad.addColorStop(0.3, '#5a3025');
-    contGrad.addColorStop(1, '#3a2018');
-    ctx.fillStyle = contGrad;
-    ctx.fillRect(contX - o.w / 2, cableEndY, o.w, o.h);
-
-    // Container corrugation lines
-    ctx.strokeStyle = 'rgba(100, 60, 40, 0.5)';
-    ctx.lineWidth = 0.8;
-    for (let lx = contX - o.w / 2 + 4; lx < contX + o.w / 2 - 2; lx += 5) {
-        ctx.beginPath();
-        ctx.moveTo(lx, cableEndY + 2);
-        ctx.lineTo(lx, cableEndY + o.h - 2);
-        ctx.stroke();
-    }
-
-    // Container edge highlight
-    ctx.strokeStyle = 'rgba(180, 140, 100, 0.4)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(contX - o.w / 2, cableEndY, o.w, o.h);
-
-    // Container label/marking
-    ctx.fillStyle = 'rgba(200, 180, 50, 0.5)';
-    ctx.fillRect(contX - 6, cableEndY + o.h / 2 - 2, 12, 4);
-
-    ctx.restore();
-}
-
 function drawThemeObstacle(ctx, o, t) {
-    if (o.type === 'tesla' || o.type === 'ewall') drawElectric(ctx, o, t);
-    else if (o.type === 'car' || o.type === 'water' || o.type === 'crab' || o.type === 'gull') drawCityBeach(ctx, o, t);
-    else if (o.type === 'current' || o.type === 'kelp' || o.type === 'fish' || o.type === 'swinglog' || o.type === 'bird') drawSeaForest(ctx, o, t);
-    else if (o.type === 'lava' || o.type === 'fireball') drawVolcano(ctx, o, t);
-    else if (o.type === 'icicle') drawIcicle(ctx, o, t);
-    else if (o.type === 'crane') drawCrane(ctx, o, t);
+    if (isLethalHazard(o)) { drawSolidHazard(ctx, o); return; }
+    if (o.type === 'current') drawSeaForest(ctx, o, t);
     else if (o.type === 'reconfigWall' || o.type === 'teleporter' || o.type === 'turbo' || o.type === 'reverseZone' || o.type === 'mine' || o.type === 'gem') drawRev9Obstacle(ctx, o, t);
 }
 
@@ -4989,6 +4917,39 @@ function drawThemeBackground(ctx, theme, t) {
 
 /* ---------- solids, pads, decor (P40 draft, fixed: deterministic detail, pads sit on the surface) ---------- */
 function drawThemedSolid(ctx, s, theme) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(s.x, s.y, s.w, s.h); ctx.clip();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = theme === 'ice' ? '#397fa8' : '#303746';
+    ctx.fillRect(s.x, s.y, s.w, s.h);
+    drawThemedSolidTexture(ctx, s, theme);
+    const dark = {
+        rave: ['#542b78', '#67408c'], serverfarm: ['#245274', '#2e6286'],
+        rooftop: ['#45406f', '#535083'], prism: ['#563889', '#6848a0'],
+        lasers: ['#623443', '#75404e'], electricity: ['#3d4565', '#4b5477'],
+        gauntlet: ['#54365f', '#654270'], volcano: ['#514044', '#604b4d']
+    };
+    const fallbackTheme = ['ice','shipyard','mountain','starbase','rave','serverfarm','dome','rooftop','mars','prism','city','beach','space','undersea','forest','volcano','lasers','electricity','gauntlet'];
+    const colors = dark[theme] || (!fallbackTheme.includes(theme) ? ['#304b65', '#3b5873'] : null);
+    if (colors) {
+        ctx.fillStyle = colors[0]; ctx.fillRect(s.x, s.y, s.w, s.h);
+        ctx.fillStyle = colors[1];
+        const top = Math.max(0, s.y), bottom = Math.min(WORLD.h, s.y + s.h);
+        for (let yy = top + 24; yy < bottom; yy += 24) ctx.fillRect(s.x, yy, s.w, 2);
+        let row = 0;
+        for (let yy = top; yy < bottom; yy += 24, row++) {
+            for (let xx = s.x + (row % 2 ? 20 : 40); xx < s.x + s.w; xx += 40)
+                ctx.fillRect(xx, yy, 2, Math.min(24, bottom - yy));
+        }
+        ctx.fillStyle = colors[1]; ctx.fillRect(s.x, top, s.w, 3);
+        // Brighter top edge defines the landing surface without extending outside it.
+        ctx.fillStyle = theme === 'lasers' ? '#ff6b85' : theme === 'electricity' ? '#e8d56c' :
+                        theme === 'rooftop' ? '#55d98e' : theme === 'prism' ? '#c99af5' : '#91b4c8';
+        ctx.fillRect(s.x, top, s.w, 2);
+    }
+    ctx.restore();
+}
+function drawThemedSolidTexture(ctx, s, theme) {
     const { x, y, w, h } = s;
     ctx.save();
     if (theme === 'ice') { drawIceSolid(ctx, s); ctx.restore(); return; }
@@ -5155,19 +5116,6 @@ function drawDecor(ctx, d, t) {
 }
 
 // heat shimmer over the volcano: redraw thin horizontal slices shifted sideways
-function drawHeatShimmer(ctx, t) {
-    const src = ctx.canvas;
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    const x0 = Math.floor(offsetX * dpr), wpx = Math.ceil(WORLD.w * scale * dpr);
-    for (let y = 300; y < 510; y += 6) {
-        const sy = Math.floor((offsetY + y * scale) * dpr), sh = Math.ceil(6 * scale * dpr);
-        const dx = Math.sin(t * 6 + y * 0.08) * 2.2 * scale * dpr;
-        try { ctx.drawImage(src, x0, sy, wpx, sh, x0 + dx, sy, wpx, sh); } catch (e) {}
-    }
-    ctx.restore();
-}
-
 function render() {
     const cw = canvas.width / dpr, ch = canvas.height / dpr;
     
@@ -5234,60 +5182,21 @@ function render() {
         // rev 6: exit strip drawn later, above the HUD header edge
 
         // Theme obstacles that sit behind everything else (water, lava, currents)
-        currentLevel.obstacles.forEach(obs => { if (obs.type === 'water' || obs.type === 'lava' || obs.type === 'current' || obs.type === 'reverseZone') drawThemeObstacle(ctx, obs, themeTime()); });
+        currentLevel.obstacles.forEach(obs => {
+            if (obs.type === 'water' || obs.type === 'lava') drawSolidHazard(ctx, obs);
+            else if (obs.type === 'current' || obs.type === 'reverseZone') drawThemeObstacle(ctx, obs, themeTime());
+        });
 
         // Obstacles
         currentLevel.obstacles.forEach(obs => {
-            if (NEW_OBSTACLES.includes(obs.type)) {
+            if (isLethalHazard(obs)) {
+                if (!(obs.type === 'water' || obs.type === 'lava')) drawSolidHazard(ctx, obs);
+            } else if (NEW_OBSTACLES.includes(obs.type)) {
                 if (!(obs.type === 'water' || obs.type === 'lava' || obs.type === 'current' || obs.type === 'reverseZone')) drawThemeObstacle(ctx, obs, themeTime());
             } else if (obs.type === 'moving') {
-                ctx.fillStyle = '#220022';
+                ctx.fillStyle = '#552255';
                 ctx.fillRect(obs.curX, obs.curY, obs.w, obs.h);
                 drawNeonRect(ctx, obs.curX, obs.curY, obs.w, obs.h, '#f0f', 5);
-            } else if (obs.type === 'slider') {
-                drawSlider(ctx, obs);
-            } else if (obs.type === 'laser') {
-                if (obs.active) {
-                    ctx.strokeStyle = '#f00';
-                    ctx.lineWidth = 4;
-                    ctx.shadowBlur = 15;
-                    ctx.shadowColor = '#f00';
-                    ctx.beginPath(); ctx.moveTo(obs.x1, obs.y1); ctx.lineTo(obs.x2, obs.y2); ctx.stroke();
-                    ctx.shadowBlur = 0;
-                } else {
-                    ctx.setLineDash([5, 5]);
-                    ctx.strokeStyle = 'rgba(255,0,0,0.2)';
-                    ctx.beginPath(); ctx.moveTo(obs.x1, obs.y1); ctx.lineTo(obs.x2, obs.y2); ctx.stroke();
-                    ctx.setLineDash([]);
-                }
-            } else if (obs.type === 'rotor') {
-                ctx.save();
-                ctx.translate(obs.cx, obs.cy);
-                ctx.rotate(obs.angle);
-                ctx.fillStyle = '#f00';
-                ctx.shadowBlur = 10; ctx.shadowColor = '#f00';
-                ctx.fillRect(-obs.len, -3, obs.len * 2, 6);
-                ctx.shadowBlur = 0;
-                ctx.restore();
-                ctx.fillStyle = '#fff';
-                ctx.beginPath(); ctx.arc(obs.cx, obs.cy, 8, 0, Math.PI*2); ctx.fill();
-            } else if (obs.type === 'asteroid') {
-                ctx.fillStyle = '#333';
-                ctx.beginPath();
-                if (obs.poly) {
-                    ctx.moveTo(obs.poly[0].x, obs.poly[0].y);
-                    obs.poly.forEach(p => ctx.lineTo(p.x, p.y));
-                } else {
-                    ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
-                }
-                ctx.closePath(); ctx.fill();
-                ctx.strokeStyle = '#555'; ctx.stroke();
-            } else if (obs.type === 'well') {
-                const g = ctx.createRadialGradient(obs.x, obs.y, 0, obs.x, obs.y, obs.r);
-                g.addColorStop(0, 'rgba(138, 43, 226, 0.8)');
-                g.addColorStop(1, 'transparent');
-                ctx.fillStyle = g;
-                ctx.beginPath(); ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2); ctx.fill();
             } else if (obs.type === 'wind') {
                 ctx.strokeStyle = 'rgba(0, 255, 255, 0.2)';
                 ctx.lineWidth = 2;
@@ -5355,7 +5264,7 @@ function render() {
             });
         }
 
-        if (themeOf() === 'volcano' || (themeOf() === 'gauntlet' && currentLevel.obstacles.some(o => o.type === 'lava'))) drawHeatShimmer(ctx, themeTime());
+        // rev 9.3: no heat distortion, so visible hazards remain aligned with their collisions.
 
         // Particles & Floating Text
         particles.forEach(p => {
@@ -6777,7 +6686,9 @@ function drawEndScreen(ctx, cw, ch, title, color) {
     drawPixelText(ctx, 'TAP FOR MENU', rx, ch - 36, 2, (Math.floor(t / 500) % 2) ? '#ffffff' : '#888888', 'center');
 }
 
-window.SpaceTaxi = { ThumbPad,
+window.SpaceTaxi = { boardPassenger, deliverFare, checkFareStrike, LETHAL_HAZARDS, hazardShape, hazardPolygons, hazardState, hazardHitsBox, drawSolidHazard, drawThemedSolid, taxiBox,
+    updateHazard: o => { if (NEW_OBSTACLES.includes(o.type)) updateThemeObstacle(o, 0, G.levelTime || 0); },
+    ThumbPad,
     saveCheckpoint: () => {
         const copied = new Map(), original = new Map();
         function clone(v) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'starcab-v9-2';
+const CACHE_NAME = 'starcab-v9-3';
 const ASSETS = [
   './',
   './index.html',
