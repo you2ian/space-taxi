@@ -94,7 +94,7 @@ const TUNING = {
         { level: 4,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 100, padW: 110, fuelPadW: 90, wormOpen: 2.75, obstacleSpeed: 1.0, theme: "rooftop" },
         { level: 5,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 165, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, wormOpen: 2.70, obstacleSpeed: 1.0, theme: "mountain" },
         { level: 6,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareDecayMul: 0.75, fareFloor: 0.15, clock: 120, padW: 110, fuelPadW: 90, wormOpen: 2.69, obstacleSpeed: 1.0, theme: "lasers" },
-        { level: 7,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, wormOpen: 2.54, obstacleSpeed: 1.0, theme: "electricity" },
+        { level: 7,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, wormOpen: 2.54, obstacleSpeed: 1.0, theme: "electricity" },
         { level: 8,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, wormOpen: 2.38, obstacleSpeed: 1.0, theme: "city" },
         { level: 9,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, wormOpen: 2.23, obstacleSpeed: 1.0, theme: "beach" },
         { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, wormOpen: 2.15, obstacleSpeed: 1.0, theme: "starbase" },
@@ -139,7 +139,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.9.1",
+    version: "0.9.2",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -627,19 +627,23 @@ const LEVELS = [
       {type: 'slider', x: 646, y: 116, w: 18, h: 64, dx: 0, dy: 60, period: 10, phase: Math.PI},
       {type: 'slider', x: 405, y: 447, w: 80, h: 10, dx: 80, dy: 0, period: 10, phase: 0}] },
 
-  // L7: Electric Storm (old L4)
-  { name: "Electric Storm", theme: "electricity", quota: 3,
+  // L7: Electric Storm (old L4). Pad 4 is enclosed; the only entrance is the timed electric gate.
+  { name: "Electric Storm", theme: "electricity", quota: 3, requiredPadId: 4,
     spawn: {x: 80, y: 90}, exit: {x: 460, y: 60, w: 40, h: 60},
     solids: [{x: 0, y: 510, w: 960, h: 30},
-             {x: 170, y: 330, w: 150, h: 18}, {x: 640, y: 330, w: 150, h: 18},
-             {x: 380, y: 420, w: 200, h: 18}],
-    pads: [{id: 1, x: 245, y: 330, w: 110}, {id: 2, x: 480, y: 420, w: 110}, {id: 3, x: 715, y: 330, w: 110}, {id: 4, x: 880, y: 510, w: 110}],
+             {x: 170, y: 300, w: 150, h: 18}, {x: 400, y: 430, w: 150, h: 18},
+             {x: 435, y: 210, w: 160, h: 18},
+             // Divider from above the ceiling to the gate, and from the gate down to the floor.
+             {x: 700, y: -500, w: 24, h: 770},
+             {x: 700, y: 420, w: 24, h: 120}],
+    pads: [{id: 1, x: 245, y: 300, w: 110}, {id: 2, x: 475, y: 430, w: 110},
+           {id: 3, x: 515, y: 210, w: 110}, {id: 4, x: 850, y: 510, w: 110}],
     fuelPad: {x: 80, y: 510, w: 90},
     obstacles: [
-      {type: 'tesla', x: 350, y: 510, h: 46, dir: 'up', reach: 150, period: 3.4, onTime: 1.3, offset: 0},
-      {type: 'tesla', x: 610, y: 510, h: 46, dir: 'up', reach: 150, period: 3.4, onTime: 1.3, offset: 1.7},
-      {type: 'ewall', x: 336, y: 236, w: 12, h: 110, period: 4.0, onTime: 1.6, offset: 0.8},
-      {type: 'ewall', x: 612, y: 236, w: 12, h: 110, period: 4.0, onTime: 1.6, offset: 2.8}] },
+      {type: 'tesla', x: 345, y: 510, h: 46, dir: 'up', reach: 110, period: 3.4, onTime: 1.3, offset: 0},
+      {type: 'tesla', x: 620, y: 510, h: 46, dir: 'up', reach: 45, period: 3.4, onTime: 1.3, offset: 1.7},
+      {type: 'ewall', x: 350, y: 100, w: 12, h: 100, period: 4.0, onTime: 1.6, offset: 0.8},
+      {type: 'ewall', requiredGate: true, x: 706, y: 266, w: 12, h: 158, period: 4.4, onTime: 1.5, offset: 0}] },
 
   // L8: Downtown (old L5)
   { name: "Downtown", theme: "city", quota: 3,
@@ -1416,7 +1420,11 @@ function placeFareAwayFromCab(p, pad) {
 function boardStartingFare() {
     const pads = currentLevel.pads;
     const isLast = currentLevel.fares === 1;
-    const bIdx = Math.floor(Math.random() * pads.length);
+    let bIdx = Math.floor(Math.random() * pads.length);
+    if (currentLevel.requiredPadId !== undefined) {
+        const required = pads.findIndex(p => p.id === currentLevel.requiredPadId);
+        if (required >= 0) bIdx = required;
+    }
     const padB = pads[bIdx];
     passenger = {
         startPadId: null, targetPadId: isLast ? null : padB.id,
@@ -2187,7 +2195,7 @@ function checkFareStrike() {
     spawnPassenger();
 }
 
-const DEATH_SECONDS = 2.2;
+const DEATH_SECONDS = 2.6;
 var deathSerial = 0;
 function crash(reason) {
     if (G.state !== 'playing') return;
@@ -2250,15 +2258,22 @@ function stepDeath(dt) {
     const bottom = (ch - offsetY) / scale - 30;
     const start = d.startY;
     const end = Math.max(start, bottom);
-    const u = Math.min(1, G.crashAge / 1.7);
-    // A small burning hop, followed by an accelerating fall.
-    let y = start + (end - start) * u * u;
-    if (end - start < 100) y = start + (end - start) * u - Math.sin(Math.PI * u) * Math.min(45, Math.max(0, start));
-    if (u >= 1) y = end;
+    const age = G.crashAge || 0;
+    // Every death: catch fire and hop up, then tumble all the way down.
+    const hopTime = 0.35, fallEnd = 1.95;
+    const apex = start - Math.min(end - start < 160 ? 125 : 35, Math.max(0, start - 35));
+    let y;
+    if (age < hopTime) {
+        const h = age / hopTime;
+        y = start + (apex - start) * (1 - (1 - h) * (1 - h));
+    } else {
+        const u = Math.min(1, (age - hopTime) / (fallEnd - hopTime));
+        y = apex + (end - apex) * u * u;
+    }
     d.y = Math.min(end, y);
-    d.x = Math.max(30, Math.min(WORLD.w - 30, d.startX + d.vx * Math.min(G.crashAge, 1.7)));
-    d.angle = d.spin * Math.min(G.crashAge, 1.7);
-    d.ended = u >= 1;
+    d.x = Math.max(30, Math.min(WORLD.w - 30, d.startX + d.vx * Math.min(age, fallEnd)));
+    d.angle = d.spin * Math.min(age, fallEnd);
+    d.ended = age >= fallEnd;
     d.emit += dt;
     while (d.emit >= 1 / 40) {
         d.emit -= 1 / 40;
@@ -2321,6 +2336,17 @@ function drawBurningCab(ctx) {
         taxi = live;
         ctx.restore();
     }
+    ctx.globalAlpha = 0.85;
+    for (let i = -1; i <= 1; i++) {
+        const x = d.x + i * 12, y = d.y + 8;
+        const h = 15 + 5 * Math.sin(t * 27 + i * 1.7 + 1);
+        ctx.fillStyle = i === 0 ? '#ffcf40' : '#ff8a1c';
+        ctx.beginPath(); ctx.moveTo(x - 7, y);
+        ctx.quadraticCurveTo(x - 7, y - h * .5, x + Math.sin(t * 19 + i) * 4, y - h);
+        ctx.quadraticCurveTo(x + 8, y - h * .45, x + 7, y);
+        ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
     ctx.restore();
 }
 
@@ -3564,6 +3590,19 @@ function checkElectric(o, t) {
     }
 }
 function drawElectric(ctx, o, t) {
+    if (o.requiredGate) {
+        const live = ewallLive(o, t), warn = !live && cyclePhase(o, t) >= o.period - 0.5;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = live ? '#ff6b6b' : warn ? '#ffe14d' : '#3dff8a';
+        ctx.fillText(live ? 'WAIT - GATE ON' : warn ? 'GATE STARTING' : 'GATE OFF - GO', o.x - 112, o.y + o.h / 2 - 34);
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(61,255,138,0.55)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(o.x - 95, o.y + o.h / 2, 32, 21, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+    }
     if (o.type === 'tesla') {
         const live = teslaLive(o, t), warn = teslaWarning(o, t), top = o.y - o.h;
         // base and stacked coil rings
@@ -5161,7 +5200,12 @@ function render() {
     if (currentLevel && inPlay) {
         drawThemeBackground(ctx, themeOf(), themeTime());
         // Solids, styled by theme
-        currentLevel.solids.forEach(s => drawThemedSolid(ctx, s, themeOf()));
+        currentLevel.solids.forEach(s => {
+            if (currentLevel.requiredPadId !== undefined && s.y < 0) {
+                const top = exitLineY(), bottom = s.y + s.h;
+                drawThemedSolid(ctx, Object.assign({}, s, { y: top, h: bottom - top }), themeOf());
+            } else drawThemedSolid(ctx, s, themeOf());
+        });
         (currentLevel.decor || []).forEach(d => drawDecor(ctx, d, themeTime()));
 
         // Pads
@@ -5442,12 +5486,24 @@ function render() {
         drawPause8(ctx, cw, ch);    } else if (G.state === 'crashed') {
         ctx.fillStyle = 'rgba(255,0,0,0.10)'; ctx.fillRect(0,0,cw,ch);
         ctx.save();
-        ctx.font = (cw < 500 ? 32 : 40) + 'px monospace';
+        ctx.textAlign = 'center';
+        let size = cw < 500 ? 32 : 40;
+        let crashX = cw / 2, crashY = ch > cw ? ch * 0.76 : ch * 0.58;
+        if (G.death) {
+            if (ch > cw && offsetY > 150) {
+                crashY = TUNING.headerHeight + (offsetY - TUNING.headerHeight) * 0.55;
+            } else if (ch <= cw) {
+                size = Math.min(size, cw * 0.034);
+                crashX = G.death.startX < WORLD.w / 2 ? cw * 0.72 : cw * 0.28;
+            } else {
+                crashY = G.death.startY < 220 ? offsetY + WORLD.h * scale * 0.55 : TUNING.headerHeight + 90;
+            }
+        }
+        ctx.font = size + 'px monospace';
         ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 4;
-        const crashY = ch > cw ? ch * 0.76 : ch * 0.58;
-        ctx.strokeText('CRASHED!', cw/2, crashY); ctx.fillText('CRASHED!', cw/2, crashY);
+        ctx.strokeText('CRASHED!', crashX, crashY); ctx.fillText('CRASHED!', crashX, crashY);
         ctx.font = (cw < 500 ? 16 : 20) + 'px monospace';
-        ctx.strokeText(G.crashMsg, cw/2, crashY + 36); ctx.fillText(G.crashMsg, cw/2, crashY + 36);
+        ctx.strokeText(G.crashMsg, crashX, crashY + 36); ctx.fillText(G.crashMsg, crashX, crashY + 36);
         ctx.restore();
         if (G.death) {
             ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
