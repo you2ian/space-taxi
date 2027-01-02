@@ -80,7 +80,7 @@ const TUNING = {
     },
     exitStrip: {
         width: 240,          // level 1 width
-        minWidth: 110        // rev 9.3: 53-wide cab keeps ample room on both sides
+        minWidth: 103        // rev 9.4: about 3.6% narrowing; 25 units on each side of the cab at level 24
     },
     fareStep: 0.25,          // fares count down in 25-cent steps
     fareDecayScale: 0.81,    // rev 7: another 10% slower than rev 6 (0.9 x 0.9)
@@ -90,29 +90,29 @@ const TUNING = {
     levels: [
         // lvl  gravity thrust tilt burn tank fuelPrice fareStart fareDecay fareFloor clock padW fuelPadW wormOpen obstacleSpeed
         { level: 1,  gravity: 150, thrust: 340, tilt: 20, burn: 1.4, tank: 26, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.5, fareFloor: 0.20, clock: 60,  padW: 110, fuelPadW: 90, exitW: 240, wormOpen: 3.00, obstacleSpeed: 1.0, theme: "city" },
-        { level: 2,  gravity: 150, thrust: 340, tilt: 20, burn: 1.5, tank: 23, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.8, fareFloor: 0.18, clock: 75,  padW: 110, fuelPadW: 90, exitW: 235.2, wormOpen: 2.90, obstacleSpeed: 1.0, theme: "city" },
-        { level: 3,  gravity: 150, thrust: 340, tilt: 20, burn: 1.6, tank: 41, fuelPrice: 0.5, fareStart: 155, fareDecay: 3.0, fareFloor: 0.15, clock: 85,  padW: 110, fuelPadW: 90, exitW: 230.5, wormOpen: 2.85, obstacleSpeed: 1.0, theme: "tutorial" },
-        { level: 4,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 100, padW: 110, fuelPadW: 90, exitW: 225.9, wormOpen: 2.75, obstacleSpeed: 1.0, theme: "rooftop" },
-        { level: 5,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 165, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, exitW: 221.4, wormOpen: 2.70, obstacleSpeed: 1.0, theme: "mountain" },
-        { level: 6,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareDecayMul: 0.75, fareFloor: 0.15, clock: 120, padW: 110, fuelPadW: 90, exitW: 216.9, wormOpen: 2.69, obstacleSpeed: 1.0, theme: "lasers" },
-        { level: 7,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, exitW: 212.6, wormOpen: 2.54, obstacleSpeed: 1.0, theme: "electricity" },
-        { level: 8,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, exitW: 208.4, wormOpen: 2.38, obstacleSpeed: 1.0, theme: "city" },
-        { level: 9,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, exitW: 204.2, wormOpen: 2.23, obstacleSpeed: 1.0, theme: "beach" },
-        { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, exitW: 200.1, wormOpen: 2.15, obstacleSpeed: 1.0, theme: "starbase" },
-        { level: 11, gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, exitW: 196.1, wormOpen: 2.07, obstacleSpeed: 1.0, theme: "space" },
-        { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, exitW: 192.2, wormOpen: 1.92, obstacleSpeed: 1.0, theme: "undersea" },
-        { level: 13, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 115, fuelPrice: 0.5, fareStart: 185, fareDecay: 3.5, fareFloor: 0.15, clock: 170, padW: 110, fuelPadW: 90, exitW: 188.3, wormOpen: 1.85, obstacleSpeed: 1.0, theme: "dome" },
-        { level: 14, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 190, padW: 110, fuelPadW: 90, exitW: 184.6, wormOpen: 1.76, obstacleSpeed: 1.0, theme: "forest" },
-        { level: 15, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 115, fuelPrice: 0.5, fareStart: 195, fareDecay: 3.8, fareFloor: 0.15, clock: 185, padW: 110, fuelPadW: 90, exitW: 180.9, wormOpen: 1.70, obstacleSpeed: 1.0, theme: "rave" },
-        { level: 16, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 140, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, exitW: 177.3, wormOpen: 1.61, obstacleSpeed: 1.0, theme: "volcano" },
-        { level: 17, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 120, fuelPrice: 0.5, fareStart: 200, fareDecay: 3.8, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, exitW: 173.7, wormOpen: 1.55, obstacleSpeed: 1.0, theme: "serverfarm" },
-        { level: 18, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, exitW: 170.2, wormOpen: 1.45, obstacleSpeed: 1.0, theme: "gauntlet" },
-        { level: 19, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 125, fuelPrice: 0.5, fareStart: 205, fareDecay: 3.8, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, exitW: 166.8, wormOpen: 1.40, obstacleSpeed: 1.0, theme: "rooftop" },
-        { level: 20, gravity: 150, thrust: 340, tilt: 20, burn: 1.8, tank: 140, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, exitW: 163.5, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "gauntlet" },
-        { level: 21, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 125, fuelPrice: 0.5, fareStart: 210, fareDecay: 3.8, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, exitW: 160.2, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "mars" },
-        { level: 22, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 230, padW: 110, fuelPadW: 90, exitW: 157, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "ice" },
-        { level: 23, gravity: 150, thrust: 340, tilt: 20, burn: 2.4, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, exitW: 153.9, wormOpen: 1.30, obstacleSpeed: 1.05, theme: "shipyard" },
-        { level: 24, gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 130, fuelPrice: 0.5, fareStart: 220, fareDecay: 3.8, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, exitW: 150.8, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "prism" }
+        { level: 2,  gravity: 150, thrust: 340, tilt: 20, burn: 1.5, tank: 23, fuelPrice: 0.5, fareStart: 150, fareDecay: 2.8, fareFloor: 0.18, clock: 75,  padW: 110, fuelPadW: 90, exitW: 231.33, wormOpen: 2.90, obstacleSpeed: 1.0, theme: "city" },
+        { level: 3,  gravity: 150, thrust: 340, tilt: 20, burn: 1.6, tank: 41, fuelPrice: 0.5, fareStart: 155, fareDecay: 3.0, fareFloor: 0.15, clock: 85,  padW: 110, fuelPadW: 90, exitW: 222.98, wormOpen: 2.85, obstacleSpeed: 1.0, theme: "tutorial" },
+        { level: 4,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 100, padW: 110, fuelPadW: 90, exitW: 214.93, wormOpen: 2.75, obstacleSpeed: 1.0, theme: "rooftop" },
+        { level: 5,  gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 110, fuelPrice: 0.5, fareStart: 165, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, exitW: 207.17, wormOpen: 2.70, obstacleSpeed: 1.0, theme: "mountain" },
+        { level: 6,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 100, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareDecayMul: 0.75, fareFloor: 0.15, clock: 120, padW: 110, fuelPadW: 90, exitW: 199.69, wormOpen: 2.69, obstacleSpeed: 1.0, theme: "lasers" },
+        { level: 7,  gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 160, fareDecay: 3.0, fareFloor: 0.15, clock: 110, padW: 110, fuelPadW: 90, exitW: 192.48, wormOpen: 2.54, obstacleSpeed: 1.0, theme: "electricity" },
+        { level: 8,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, exitW: 185.52, wormOpen: 2.38, obstacleSpeed: 1.0, theme: "city" },
+        { level: 9,  gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 170, fareDecay: 3.5, fareFloor: 0.15, clock: 150, padW: 110, fuelPadW: 90, exitW: 178.83, wormOpen: 2.23, obstacleSpeed: 1.0, theme: "beach" },
+        { level: 10, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 110, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, exitW: 172.37, wormOpen: 2.15, obstacleSpeed: 1.0, theme: "starbase" },
+        { level: 11, gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, exitW: 166.14, wormOpen: 2.07, obstacleSpeed: 1.0, theme: "space" },
+        { level: 12, gravity: 150, thrust: 340, tilt: 20, burn: 2.6, tank: 100, fuelPrice: 0.5, fareStart: 180, fareDecay: 3.5, fareFloor: 0.15, clock: 160, padW: 110, fuelPadW: 90, exitW: 160.14, wormOpen: 1.92, obstacleSpeed: 1.0, theme: "undersea" },
+        { level: 13, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 115, fuelPrice: 0.5, fareStart: 185, fareDecay: 3.5, fareFloor: 0.15, clock: 170, padW: 110, fuelPadW: 90, exitW: 154.36, wormOpen: 1.85, obstacleSpeed: 1.0, theme: "dome" },
+        { level: 14, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 190, padW: 110, fuelPadW: 90, exitW: 148.79, wormOpen: 1.76, obstacleSpeed: 1.0, theme: "forest" },
+        { level: 15, gravity: 150, thrust: 340, tilt: 20, burn: 2.2, tank: 115, fuelPrice: 0.5, fareStart: 195, fareDecay: 3.8, fareFloor: 0.15, clock: 185, padW: 110, fuelPadW: 90, exitW: 143.41, wormOpen: 1.70, obstacleSpeed: 1.0, theme: "rave" },
+        { level: 16, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 140, fuelPrice: 0.5, fareStart: 190, fareDecay: 4.0, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, exitW: 138.24, wormOpen: 1.61, obstacleSpeed: 1.0, theme: "volcano" },
+        { level: 17, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 120, fuelPrice: 0.5, fareStart: 200, fareDecay: 3.8, fareFloor: 0.15, clock: 200, padW: 110, fuelPadW: 90, exitW: 133.24, wormOpen: 1.55, obstacleSpeed: 1.0, theme: "serverfarm" },
+        { level: 18, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, exitW: 128.43, wormOpen: 1.45, obstacleSpeed: 1.0, theme: "gauntlet" },
+        { level: 19, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 125, fuelPrice: 0.5, fareStart: 205, fareDecay: 3.8, fareFloor: 0.15, clock: 210, padW: 110, fuelPadW: 90, exitW: 123.79, wormOpen: 1.40, obstacleSpeed: 1.0, theme: "rooftop" },
+        { level: 20, gravity: 150, thrust: 340, tilt: 20, burn: 1.8, tank: 140, fuelPrice: 0.5, fareStart: 200, fareDecay: 4.0, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, exitW: 119.32, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "gauntlet" },
+        { level: 21, gravity: 150, thrust: 340, tilt: 20, burn: 2.1, tank: 125, fuelPrice: 0.5, fareStart: 210, fareDecay: 3.8, fareFloor: 0.15, clock: 220, padW: 110, fuelPadW: 90, exitW: 115.02, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "mars" },
+        { level: 22, gravity: 150, thrust: 340, tilt: 20, burn: 2.3, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 230, padW: 110, fuelPadW: 90, exitW: 110.86, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "ice" },
+        { level: 23, gravity: 150, thrust: 340, tilt: 20, burn: 2.4, tank: 100, fuelPrice: 0.5, fareStart: 210, fareDecay: 4.0, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, exitW: 106.86, wormOpen: 1.30, obstacleSpeed: 1.05, theme: "shipyard" },
+        { level: 24, gravity: 150, thrust: 340, tilt: 20, burn: 2.0, tank: 130, fuelPrice: 0.5, fareStart: 220, fareDecay: 3.8, fareFloor: 0.15, clock: 240, padW: 110, fuelPadW: 90, exitW: 103, wormOpen: 1.30, obstacleSpeed: 1.0, theme: "prism" }
     ]
 };
 function tune(idx) { return TUNING.levels[Math.max(0, Math.min(TUNING.levels.length - 1, idx === undefined ? G.levelIndex : idx))]; }
@@ -140,7 +140,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.9.3",
+    version: "0.9.4",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
