@@ -140,7 +140,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.9.5",
+    version: "0.9.6",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -1539,6 +1539,7 @@ function boardPassenger() {
     markFarePad(p.startPadId);
     p.state = 'aboard';
     p.pickedAt = G.levelTime || 0;
+    logBugEvent('pickup ' + (p.startPadId != null ? 'pad ' + p.startPadId : '') + ' -> ' + (p.upPlease ? 'exit' : 'pad ' + p.targetPadId));
     sfx('pickup');
     floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: p.upPlease ? 'OUT PLEASE!' : 'PAD ' + p.targetPadId + ' PLEASE', life: 1.5 });
     Voice.say(fareRequestText(p));
@@ -1568,6 +1569,7 @@ function onTouchdownRev3(pad, fuel) {
         taxi.wrongPadY = pad.y;
         taxi.wrongPadX = taxi.x;
         G.score = cents(Math.max(0, (G.score || 0) - 5));
+        logBugEvent('wrong pad ' + pad.id + ' (-$5)');
         floatingTexts.push({ x: taxi.x, y: taxi.y - 40, text: '-$5 WRONG PAD', life: 1.8, wrongPad: true });
     }
 }
@@ -1579,6 +1581,7 @@ function deliverFare(viaWormhole) {
         return;
     }
     const total = fareValueNow();
+    logBugEvent(viaWormhole ? 'fare delivered at exit' : 'fare delivered pad ' + (passenger ? passenger.targetPadId : '?'));
     G.score += total;
     G.faresPaid = (G.faresPaid || 0) + total;
     floatingTexts.push({ x: taxi.x, y: taxi.y - 30, text: '+' + money(total), life: 1.8 });
@@ -1643,6 +1646,7 @@ function endRun(nextState) {
 function bestScoreNow() { return Math.max(G.bestScore || 0, HighScores.best()); }
 
 function initLevel(idx) {
+    bugCrashPaused = false;
     const retryingCarriedLevel = !!G.sameLevelRetry;
     G.death = null;
     G.turboUntil = 0;
@@ -1651,6 +1655,7 @@ function initLevel(idx) {
     if (taxi) taxi.wrongPadCharged = false;
     currentLevel = JSON.parse(JSON.stringify(LEVELS[idx]));
     G.levelIndex = idx; 
+    logBugEvent('level start' + (retryingCarriedLevel ? ' (retry)' : ''));
     const T = tune(idx);
     G.fuelMax = T.tank;
     G.fuel = G.fuelMax; 
@@ -1779,6 +1784,7 @@ function landOn(pad, fuel, surfaceY) {
     taxi.vy = 0; taxi.vx = 0;
     if (!taxi.landed) {
         taxi.landed = true;
+        logBugEvent(fuel ? 'landed fuel pad' : 'landed pad ' + pad.id);
         onTouchdown(pad, fuel);
     }
     taxi.landedPad = fuel ? 'fuel' : pad.id;
@@ -1806,7 +1812,7 @@ function resolveSolid(s, prevBottom, isMover) {
             crash(taxi.vy >= TUNING.safeLandVy ? 'TOO FAST' : 'TOO FAST SIDEWAYS');
             return;
         }
-        if (isMover && taxi.gearDown && slow) { taxi.y = s.y - LEGS_DOWN; taxi.vy = 0; taxi.vx = 0; taxi.landed = true; taxi.onMover = s; taxi.landedPad = null; return; }
+        if (isMover && taxi.gearDown && slow) { if (!taxi.landed) logBugEvent('landed moving platform'); taxi.y = s.y - LEGS_DOWN; taxi.vy = 0; taxi.vx = 0; taxi.landed = true; taxi.onMover = s; taxi.landedPad = null; return; }
         if (isMover && !taxi.gearDown) { taxi.vy = -Math.abs(taxi.vy) * 0.5 - 40; return; }
         crash(isMover ? 'HIT PLATFORM' : 'LANDED OFF PAD');
         return;
@@ -1836,7 +1842,7 @@ function toggleGear() {
 }
 
 function update(dt) {
-    if (G.state !== 'playing') return;
+    if (G.state !== 'playing' || bugReportOpen) return;
     G.gameTime = (G.gameTime || 0) + dt;
     if (G.shake > 0) G.shake = Math.max(0, G.shake - dt * 30);
 
@@ -2259,6 +2265,7 @@ function checkFareStrike() {
         if (over && bottom > fpad.y - 46 && bottom < fpad.y + 8) return;
     }
     passenger.state = 'lost';
+    logBugEvent('fare hit');
     const val = passenger.fareStart || passenger.fare || 100;
     G.score = Math.max(0, G.score - val);
     floatingTexts.push({ x: fx, y: passenger.padY - 40, text: 'FARE HIT -' + money(val), life: 1.8 });
@@ -2289,13 +2296,19 @@ function crash(reason) {
     };
     emitDeathParticles(G.death, 12);
     if (typeof sfx === 'function') sfx('crash');
-    const serial = ++deathSerial;
+    logBugEvent('crash: ' + reason);
+    deathSerial++;
+    scheduleDeathEnd(DEATH_SECONDS * 1000);
+}
+var bugCrashPaused = false;
+function scheduleDeathEnd(ms) {
+    const serial = deathSerial;
     setTimeout(() => {
-        if (serial !== deathSerial || G.state !== 'crashed') return;
+        if (serial !== deathSerial || G.state !== 'crashed' || bugReportOpen || bugCrashPaused) return;
         // Finish any remaining animation if the browser delayed animation frames.
         while (G.death && G.crashAge < DEATH_SECONDS - 0.001) stepDeath(Math.min(1 / 60, DEATH_SECONDS - G.crashAge));
         finishDeath();
-    }, DEATH_SECONDS * 1000);
+    }, ms);
 }
 function finishDeath() {
     if (G.state !== 'crashed') return;
@@ -2447,6 +2460,7 @@ function recordLevelStats() {
 
 function completeLevel() {
     if (G.state !== 'playing') return;
+    logBugEvent('level complete');
     recordLevelStats();
     G.sameLevelRetry = false;
     const lastLevel = G.levelIndex + 1 >= LEVELS.length;
@@ -4521,12 +4535,14 @@ function checkRev9Obstacle(o, t) {
                 taxi.vx *= 0.5; taxi.vy *= 0.5;
                 taxi.tpCooldown = 1.4;
                 burst(partner.x, partner.y, 16, [partner.color || '#ff4fd8', '#ffffff'], 140);
+                logBugEvent('teleport');
                 floatingTexts.push({ x: partner.x, y: partner.y - 30, text: 'WARP!', life: 1.0 });
                 sfx('warp');
             }
         }
     } else if (o.type === 'turbo') {
         if ((o.cooldown || 0) <= 0 && Math.hypot(taxi.x - o.x, taxi.y - o.y) < (o.r || 16) + 16) {
+            logBugEvent('turbo pickup');
             G.turboUntil = (G.gameTime || 0) + 6.0;
             o.cooldown = o.respawn || 10;
             burst(o.x, o.y, 16, ['#ffe14d', '#3dff8a', '#ffffff'], 140);
@@ -5557,6 +5573,7 @@ function render() {
         Initials.draw(ctx, cw, ch, performance.now());
     }
     drawMenus8(ctx, cw, ch);
+    if (typeof BugReport !== 'undefined') BugReport.sync();
 }
 
 function drawMenuButton(ctx, cx, cy, w, h, text) {
@@ -5574,6 +5591,9 @@ function drawMenuButton(ctx, cx, cy, w, h, text) {
 
 function loop(now) {
     let dt = (now - G.lastTime) / 1000; G.lastTime = now; dt = Math.min(dt, 0.1);
+    if (bugReportOpen || (bugCrashPaused && G.state === 'crashed')) {
+        render(); requestAnimationFrame(loop); return;
+    }
     tickCalibration(dt);
     if (G.state === 'crashed') {
         if (G.death) stepDeath(dt); else G.crashAge = (G.crashAge || 0) + dt;
@@ -6535,13 +6555,13 @@ function drawStartScreen(ctx, cw, ch) {
 }
 
 function pauseLayout8(cw, ch) {
-    const h = Math.min(50, (ch - 120) / 4);
-    const gap = Math.min(12, h * 0.25);
-    const w = Math.min(220, cw - 48);
-    const y0 = ch / 2 - (3 * h + 2 * gap) / 2 + 18;
+    const h = Math.min(50, (ch - 110) / 4);
+    const gap = Math.min(10, h * 0.18);
+    const w = Math.min(260, cw - 48);
+    const y0 = Math.max(44, ch / 2 - (4 * h + 3 * gap) / 2 + 18);
     const buttons = {};
-    ['resume', 'options', 'menu'].forEach((id, i) => buttons[id] = { x: cw / 2, y: y0 + h / 2 + i * (h + gap), w, h });
-    return { buttons, titleY: y0 - 30 };
+    ['resume', 'options', 'menu', 'bug'].forEach((id, i) => buttons[id] = { x: cw / 2, y: y0 + h / 2 + i * (h + gap), w, h });
+    return { buttons, titleY: y0 - 26 };
 }
 function drawPause8(ctx, cw, ch) {
     const L = pauseLayout8(cw, ch);
@@ -6811,7 +6831,342 @@ function drawEndScreen(ctx, cw, ch, title, color) {
     drawPixelText(ctx, 'TAP FOR MENU', rx, ch - 36, 2, (Math.floor(t / 500) % 2) ? '#ffffff' : '#888888', 'center');
 }
 
+/* ---------- rev 9.6: local bug reports; no network requests ---------- */
+var bugReportOpen = false;
+var bugEvents = [];
+function logBugEvent(text) {
+    const level = (G.levelIndex || 0) + 1;
+    bugEvents.push('L' + level + ' ' + (G.levelTime || 0).toFixed(1) + 's ' + text);
+    if (bugEvents.length > 10) bugEvents.splice(0, bugEvents.length - 10);
+}
+
+const BugReport = (() => {
+    const LIMIT = 1800;
+    let snapshot = null, origin = null;
+    const style = document.createElement('style');
+    style.textContent = [
+        '#bug-continue{position:fixed;z-index:10000;box-sizing:border-box;border:2px solid #3dff8a;border-radius:10px;background:rgba(12,60,40,.96);color:#fff;font:800 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation}',
+        '#bug-launcher{position:fixed;z-index:10000;box-sizing:border-box;min-width:44px;min-height:44px;border:2px solid #b9a7ff;border-radius:10px;background:rgba(12,16,45,.94);color:#fff;font:800 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;display:flex;align-items:center;justify-content:center;padding:0 10px}',
+        '#bug-overlay{position:fixed;inset:0;z-index:10001;box-sizing:border-box;background:rgba(0,0,10,.82);display:flex;align-items:center;justify-content:center;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));font-family:system-ui,sans-serif;color:#fff;touch-action:pan-y}',
+        '#bug-launcher[hidden],#bug-overlay[hidden],#bug-continue[hidden]{display:none!important}',
+        '#bug-panel{box-sizing:border-box;width:min(100%,560px);max-height:100%;overflow:auto;overscroll-behavior:contain;background:#0b1230;border:2px solid #4dd2ff;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;outline:none}',
+        '.bug-head{display:flex;align-items:center;justify-content:space-between;gap:10px}',
+        '.bug-head h2{font:800 22px system-ui,sans-serif;margin:0}',
+        '#bug-panel button,#bug-email{box-sizing:border-box;min-height:48px;border:2px solid #4dd2ff;border-radius:10px;background:#14204a;color:#fff;font:800 16px system-ui,sans-serif;cursor:pointer;touch-action:manipulation;text-decoration:none;display:flex;align-items:center;justify-content:center;text-align:center;padding:6px 12px}',
+        '#bug-close{min-width:76px}',
+        '.bug-label{display:block;font-weight:700;font-size:15px;margin:0 0 5px}',
+        '#bug-description{box-sizing:border-box;width:100%;height:88px;resize:none;border:1px solid #7184b8;border-radius:9px;background:#040818;color:#fff;font:16px system-ui,sans-serif;padding:10px;user-select:text;-webkit-user-select:text;touch-action:auto}',
+        '#bug-details{box-sizing:border-box;margin:0;min-height:100px;max-height:34vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#040818;border:1px solid #34436f;border-radius:9px;padding:10px;font:12px/1.4 monospace;color:#dce5ff;user-select:text;-webkit-user-select:text;touch-action:pan-y}',
+        '.bug-body{display:flex;flex-direction:column;gap:10px;min-height:0}',
+        '.bug-fields{display:flex;flex-direction:column;gap:10px;min-width:0}',
+        '#bug-panel #bug-email{background:#14643f;border-color:#3dff8a}',
+        '.bug-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
+        '#bug-status{margin:0;min-height:18px;font-size:14px;line-height:1.3;color:#ffe14d;text-align:center;overflow-wrap:anywhere}',
+        '@media(orientation:landscape) and (max-height:600px){#bug-panel{width:min(100%,820px);padding:10px 14px;gap:7px}.bug-head h2{font-size:20px}#bug-close{min-height:44px}.bug-body{display:grid;grid-template-columns:1fr 1.35fr;gap:12px}#bug-description{height:calc(100vh - 190px);min-height:90px;max-height:260px}#bug-details{height:calc(100vh - 190px);min-height:90px;max-height:260px}#bug-panel button,#bug-email{min-height:46px}.bug-label{margin-bottom:3px;font-size:14px}#bug-status{min-height:16px}}',
+        '@media(orientation:portrait) and (min-height:650px){#bug-panel{width:100%;max-width:560px}#bug-details{min-height:180px;max-height:42vh}#bug-description{height:110px}}'
+    ].join('\n');
+    document.head.appendChild(style);
+
+    const continueBtn = document.createElement('button');
+    continueBtn.id = 'bug-continue'; continueBtn.type = 'button'; continueBtn.textContent = 'Continue';
+    continueBtn.hidden = true;
+    document.body.appendChild(continueBtn);
+    const launcher = document.createElement('button');
+    launcher.id = 'bug-launcher'; launcher.type = 'button'; launcher.hidden = true;
+    document.body.appendChild(launcher);
+
+    const overlay = document.createElement('div');
+    overlay.id = 'bug-overlay'; overlay.hidden = true;
+    overlay.innerHTML = '<section id="bug-panel" role="dialog" aria-modal="true" aria-labelledby="bug-title" tabindex="-1">' +
+        '<div class="bug-head"><h2 id="bug-title">Report a bug</h2><button id="bug-close" type="button">Close</button></div>' +
+        '<div class="bug-body"><div class="bug-fields"><div><label class="bug-label" for="bug-description">What happened? (optional)</label>' +
+        '<textarea id="bug-description" maxlength="500" placeholder="What happened?"></textarea></div></div>' +
+        '<div class="bug-fields"><div><div class="bug-label">Game details</div><pre id="bug-details" tabindex="0"></pre></div></div></div>' +
+        '<div class="bug-actions"><a id="bug-email" href="mailto:you2personalassistant@gmail.com">Email it</a><button id="bug-copy" type="button">Copy report</button></div>' +
+        '<p id="bug-status" role="status" aria-live="polite"></p></section>';
+    document.body.appendChild(overlay);
+    const $ = id => document.getElementById(id);
+    const panel = $('bug-panel'), description = $('bug-description'), details = $('bug-details');
+    const email = $('bug-email'), copy = $('bug-copy'), status = $('bug-status'), closeBtn = $('bug-close');
+
+    function clean(v) {
+        return Array.from(String(v == null ? '' : v)).map(c => {
+            const n = c.codePointAt(0);
+            return n >= 0xD800 && n <= 0xDFFF ? '\uFFFD' : c;
+        }).join('');
+    }
+    function clip(v, n) {
+        const a = Array.from(clean(v));
+        return a.length <= n ? a.join('') : a.slice(0, Math.max(0, n - 3)).join('') + '...';
+    }
+    function capture() {
+        const title = G.state === 'menu';
+        const hasLevel = !!currentLevel && (!title || bugEvents.length > 0);
+        const n = hasLevel ? (G.levelIndex || 0) + 1 : 0;
+        const cw = window.innerWidth, ch = window.innerHeight;
+        let fare = 'none';
+        if (hasLevel && passenger) {
+            if (passenger.state === 'aboard') fare = 'aboard -> ' + (passenger.upPlease ? 'exit' : 'pad ' + passenger.targetPadId);
+            else fare = passenger.state + ' at pad ' + passenger.startPadId + ' -> ' + (passenger.upPlease ? 'exit' : 'pad ' + passenger.targetPadId);
+        }
+        const pad = hasLevel && taxi && taxi.landed ?
+            (taxi.landedPad === 'fuel' ? 'fuel pad' : taxi.landedPad != null ? 'pad ' + taxi.landedPad : 'moving platform') : 'airborne';
+        const ua = navigator.userAgent || 'unknown';
+        return {
+            n: n,
+            fields: [
+                'Star Cab v' + G.version,
+                'Screen: ' + G.state,
+                'Level: ' + (hasLevel ? n + ' - ' + currentLevel.name : 'title screen'),
+                'Position: ' + (hasLevel ? pad : 'none') + '; fare: ' + fare,
+                'Score: ' + money(G.score || 0) + '; fuel: ' + Math.round(G.fuel || 0) + '/' + Math.round(G.fuelMax || 0) + '; lives: ' + G.lives,
+                'Display: ' + (ch > cw ? 'portrait' : 'landscape') + ', ' + cw + 'x' + ch +
+                    ' (screen ' + window.screen.width + 'x' + window.screen.height + ', dpr ' + Number((window.devicePixelRatio || 1).toFixed(2)) + ')'
+            ],
+            device: (navigator.platform ? navigator.platform + '; ' : '') + ua,
+            events: bugEvents.slice(-10)
+        };
+    }
+    function subject() { return 'Star Cab bug – v' + G.version + ' – L' + (snapshot ? snapshot.n : 0); }
+    function mailto(text) {
+        return 'mailto:you2personalassistant@gmail.com?subject=' + encodeURIComponent(subject()) +
+            '&body=' + encodeURIComponent(text.replace(/\r?\n/g, '\n'));
+    }
+    function build() {
+        if (!snapshot) snapshot = capture();
+        const s = snapshot;
+        const note = description.value.trim();
+        let noteLimit = 300, deviceLimit = 180, events = s.events.slice(), eventLimit = 65;
+        function compose(includeNote) {
+            const lines = [];
+            if (includeNote) lines.push('What happened: ' + (note ? clip(note, noteLimit) : '(not provided)'));
+            lines.push(...s.fields.map(f => clip(f, 110)));
+            lines.push('Device: ' + clip(s.device, deviceLimit));
+            lines.push('Recent events:' + (events.length ? '' : ' none'));
+            events.forEach(e => lines.push('- ' + clip(e, eventLimit)));
+            return lines.join('\n');
+        }
+        // Limit the complete encoded email URL, which is longer than the report itself.
+        let text = compose(true);
+        for (let i = 0; i < 100 && mailto(text).length >= LIMIT; i++) {
+            if (noteLimit > 160 && Array.from(note).length > 160) noteLimit = Math.max(160, noteLimit - 40);
+            else if (deviceLimit > 120 && Array.from(s.device).length > 120) deviceLimit = 120;
+            else if (eventLimit > 32 && events.some(e => Array.from(e).length > 32)) eventLimit -= 8;
+            else if (events.length > 3) events.shift();
+            else if (noteLimit > 30 && Array.from(note).length > 30) noteLimit = Math.max(30, noteLimit - 30);
+            else if (deviceLimit > 40) deviceLimit -= 20;
+            else if (events.length) events.shift();
+            else if (noteLimit > 3) noteLimit = Math.max(3, noteLimit - 3);
+            else break;
+            text = compose(true);
+        }
+        // Final safeguard for exceptional input.
+        while (mailto(text).length >= LIMIT && text.length > 0) text = clip(text, Math.max(0, Array.from(text).length - 10));
+        return { text: text, url: mailto(text), details: compose(false) };
+    }
+    function refresh() {
+        const r = build();
+        if (details.textContent !== r.details) details.textContent = r.details;
+        email.setAttribute('href', r.url);
+        return r;
+    }
+    let lastLauncher = '';
+    function sync() {
+        let mode = '';
+        if (!bugReportOpen && !Menu8.view && !G.showStats) {
+            if (G.state === 'menu' || G.state === 'paused' || G.state === 'crashed' || G.state === 'gameover') mode = G.state;
+        }
+        const cw = window.innerWidth, ch = window.innerHeight;
+        const frozen = !!(bugCrashPaused && G.state === 'crashed');
+        continueBtn.hidden = !(frozen && !bugReportOpen);
+        const key = mode + ':' + cw + ':' + ch + ':' + frozen;
+        if (key === lastLauncher) return;
+        lastLauncher = key;
+        launcher.hidden = !mode;
+        if (!mode) return;
+        let x, y, w, h = 46;
+        launcher.setAttribute('aria-label', 'Report a bug');
+        launcher.title = 'Report a bug';
+        if (mode === 'menu') {
+            w = 44; h = 44;
+            // Top-left corner, away from the title logo and the speaker control.
+            x = 30; y = 30;
+            launcher.innerHTML = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6a4 4 0 0 1 8 0M7 9h10v5a5 5 0 0 1-10 0V9ZM12 9v10M4 7l3 3M20 7l-3 3M3 13h4M17 13h4M4 20l3-3M20 20l-3-3M9 3l1 3M15 3l-1 3"/></svg>';
+        } else {
+            launcher.textContent = 'Report a bug';
+            if (mode === 'paused') {
+                const b = pauseLayout8(cw, ch).buttons.bug;
+                x = b.x; y = b.y; w = b.w; h = b.h;
+            } else if (mode === 'crashed') {
+                w = Math.min(190, cw / 2 - 18);
+                y = (TUNING.headerHeight || 24) + 76;
+                x = cw / 2;
+                if (cw > ch) { x = cw / 2; y = ch - 36; }
+                if (bugCrashPaused) {
+                    x = cw / 2 + w / 2 + 5;
+                    continueBtn.style.left = (cw / 2 - w - 5) + 'px';
+                    continueBtn.style.top = (y - h / 2) + 'px';
+                    continueBtn.style.width = w + 'px';
+                    continueBtn.style.height = h + 'px';
+                }
+            } else {
+                w = Math.min(220, cw - 32);
+                x = cw * .74; y = Math.min(ch - 84, ch * .36 + 145);
+                if (cw <= ch) { x = cw / 2; y = ch - 90; }
+                x = Math.min(x, cw - w / 2 - 8);
+            }
+        }
+        x = Math.max(w / 2 + 4, Math.min(cw - w / 2 - 4, x));
+        y = Math.max(h / 2 + 4, Math.min(ch - h / 2 - 4, y));
+        launcher.style.left = (x - w / 2) + 'px';
+        launcher.style.top = (y - h / 2) + 'px';
+        launcher.style.width = w + 'px';
+        launcher.style.height = h + 'px';
+    }
+
+    function clearInput() {
+        clearTimeout(G.statsPressTimer);
+        input.thrust = false;
+        for (const k of Object.keys(input.keys)) input.keys[k] = false;
+        UI.thrustBtn.active = false; UI.thrustBtn.id = null;
+        UI.pauseBtn.active = false; UI.pauseBtn.id = null;
+        releaseArrows();
+    }
+    function open() {
+        if (bugReportOpen) return;
+        origin = G.state;
+        if (G.state === 'playing') pauseGame();
+        snapshot = capture();
+        bugReportOpen = true;
+        clearInput();
+        description.value = '';
+        status.textContent = '';
+        overlay.hidden = false;
+        refresh();
+        sync();
+        panel.focus({ preventScroll: true });
+    }
+    function close() {
+        if (!bugReportOpen) return;
+        if (document.activeElement && overlay.contains(document.activeElement)) document.activeElement.blur();
+        overlay.hidden = true;
+        bugReportOpen = false;
+        clearInput();
+        if (G.state === 'playing') pauseGame();
+        G.lastTime = performance.now();
+        if (G.state === 'crashed') {
+            // Keep the crash frozen until the player chooses to continue.
+            bugCrashPaused = true;
+            deathSerial++;
+        }
+        launcher.hidden = true;
+        lastLauncher = '';
+        origin = null;
+        snapshot = null;
+        sync();
+    }
+    function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.left = '0'; ta.style.top = '0';
+        ta.style.width = '1px'; ta.style.height = '1px'; ta.style.opacity = '0';
+        ta.style.fontSize = '16px';
+        panel.appendChild(ta);
+        let ok = false;
+        try {
+            ta.focus({ preventScroll: true });
+            ta.select(); ta.setSelectionRange(0, ta.value.length);
+            ok = !!document.execCommand('copy');
+        } catch (e) { ok = false; }
+        ta.remove();
+        return ok;
+    }
+    function finishCopy(ok, text) {
+        if (!bugReportOpen) return;
+        if (ok) {
+            status.textContent = 'Copied – paste it in a Facebook comment or message';
+            copy.focus({ preventScroll: true });
+        } else {
+            status.textContent = 'Could not copy automatically. Select and copy the report below.';
+            details.textContent = text;
+            try {
+                const range = document.createRange(); range.selectNodeContents(details);
+                const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+            } catch (e) {}
+        }
+    }
+    function copyReport() {
+        const text = refresh().text;
+        const current = snapshot;
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext !== false) {
+                navigator.clipboard.writeText(text).then(() => {
+                    if (snapshot === current) finishCopy(true, text);
+                }, () => {
+                    if (snapshot === current) finishCopy(fallbackCopy(text), text);
+                });
+                return;
+            }
+        } catch (e) {}
+        finishCopy(fallbackCopy(text), text);
+    }
+
+    continueBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!bugCrashPaused || bugReportOpen) return;
+        bugCrashPaused = false;
+        G.lastTime = performance.now();
+        if (G.state === 'crashed') {
+            deathSerial++;
+            scheduleDeathEnd(Math.max(100, (DEATH_SECONDS - (G.crashAge || 0)) * 1000));
+        }
+        lastLauncher = '';
+        sync();
+    });
+    launcher.addEventListener('click', e => { e.stopPropagation(); open(); });
+    closeBtn.addEventListener('click', close);
+    copy.addEventListener('click', () => {
+        status.textContent = '';
+        copyReport();
+    });
+    description.addEventListener('input', () => { status.textContent = ''; refresh(); });
+    email.addEventListener('click', () => { refresh(); });
+    for (const type of ['pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'touchstart', 'touchend', 'touchmove', 'click', 'dblclick', 'contextmenu']) {
+        overlay.addEventListener(type, e => e.stopPropagation());
+        launcher.addEventListener(type, e => e.stopPropagation());
+    }
+    window.addEventListener('keydown', e => {
+        if (!bugReportOpen) return;
+        e.stopImmediatePropagation();
+        if (e.code === 'Escape') { e.preventDefault(); close(); return; }
+        if (e.key === 'Tab') {
+            const items = [closeBtn, description, details, email, copy];
+            const i = items.indexOf(document.activeElement);
+            if (e.shiftKey && i <= 0) { e.preventDefault(); items[items.length - 1].focus(); }
+            else if (!e.shiftKey && (i === items.length - 1 || i < 0)) { e.preventDefault(); items[0].focus(); }
+        }
+    }, true);
+    window.addEventListener('keyup', e => {
+        if (bugReportOpen) {
+            if (input.keys[e.code]) input.keys[e.code] = false;
+            e.stopImmediatePropagation();
+        }
+    }, true);
+    window.addEventListener('resize', () => { lastLauncher = ''; sync(); });
+
+    return {
+        open, close, sync,
+        text: () => build().text,
+        url: () => build().url,
+        events: () => bugEvents.slice(),
+        get isOpen() { return bugReportOpen; },
+        limit: LIMIT
+    };
+})();
+
 window.SpaceTaxi = {
+    BugReport,
     get floatingTexts() { return floatingTexts; }, landOn, boardPassenger, deliverFare, checkFareStrike, LETHAL_HAZARDS, hazardShape, hazardPolygons, hazardState, hazardHitsBox, drawSolidHazard, drawThemedSolid, taxiBox,
     updateHazard: o => { if (NEW_OBSTACLES.includes(o.type)) updateThemeObstacle(o, 0, G.levelTime || 0); },
     ThumbPad,
