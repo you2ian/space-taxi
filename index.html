@@ -140,7 +140,7 @@ const G = {
     lastTime: 0,
     accumulator: 0,
     fps: 0,
-    version: "0.9.4",
+    version: "0.9.5",
     crashMsg: "",
     crashTimer: 0,
     shake: 0,
@@ -680,10 +680,10 @@ const LEVELS = [
     spawn: {x: 480, y: 110}, exit: {x: 460, y: 60, w: 40, h: 60},
     solids: [{x: 0, y: 510, w: 960, h: 30},
              // Left catch tower & pipe-strut pads
-             {x: 130, y: 200, w: 130, h: 16}, {x: 185, y: 216, w: 18, h: 294},
+             {x: 130, y: 200, w: 130, h: 16},
              {x: 203, y: 365, w: 140, h: 16},
              // Right catch tower & pipe-strut pads
-             {x: 700, y: 215, w: 130, h: 16}, {x: 755, y: 231, w: 18, h: 279},
+             {x: 700, y: 215, w: 130, h: 16},
              {x: 615, y: 375, w: 140, h: 16},
              // Mid launch gantry pad
              {x: 415, y: 295, w: 130, h: 16}],
@@ -1558,6 +1558,17 @@ function onTouchdownRev3(pad, fuel) {
         // the fare walks to the taxi in update(); it boards when it reaches the door
     } else if (p.state === 'aboard' && p.targetPadId === pad.id) {
         deliverFare(false);
+    } else if (p.state === 'aboard') {
+        // Some numbered pads overlap a fuel pad; the visible fuel area is still exempt.
+        const f = currentLevel.fuelPad;
+        if (f && Math.abs(f.y - pad.y) < 3 &&
+            taxi.x >= f.x - (f.w || 70) / 2 && taxi.x <= f.x + (f.w || 70) / 2) return;
+        if (taxi.wrongPadCharged) return;
+        taxi.wrongPadCharged = true;
+        taxi.wrongPadY = pad.y;
+        taxi.wrongPadX = taxi.x;
+        G.score = cents(Math.max(0, (G.score || 0) - 5));
+        floatingTexts.push({ x: taxi.x, y: taxi.y - 40, text: '-$5 WRONG PAD', life: 1.8, wrongPad: true });
     }
 }
 
@@ -1637,6 +1648,7 @@ function initLevel(idx) {
     G.turboUntil = 0;
     deathSerial++;
     try { TiltHint.reset(); } catch (e) { if (!(e instanceof ReferenceError)) throw e; }
+    if (taxi) taxi.wrongPadCharged = false;
     currentLevel = JSON.parse(JSON.stringify(LEVELS[idx]));
     G.levelIndex = idx; 
     const T = tune(idx);
@@ -1985,6 +1997,13 @@ function update(dt) {
         floatingTexts.push({ x: taxi.x, y: taxi.y - 34, text: 'LOW FUEL!', life: 1.8 });
     }
 
+    // Re-arm the wrong-pad charge only once the cab has actually left the pad.
+    if (taxi.wrongPadCharged && !taxi.landed) {
+        const bottom = taxi.y + (taxi.gearDown ? LEGS_DOWN : LEGS_UP);
+        if (taxi.wrongPadY === undefined || bottom < taxi.wrongPadY - 2 ||
+            Math.abs(taxi.x - taxi.wrongPadX) > 30)
+            taxi.wrongPadCharged = false;
+    }
     updateWalkingFare(dt);
 
     checkFareStrike();
@@ -2089,8 +2108,8 @@ function drawExitStrip(ctx) {
     ctx.save();
     // top boundary line, broken by the gap when the exit is open
     ctx.lineWidth = 3;
-    ctx.strokeStyle = '#2a3cff';
-    ctx.shadowBlur = 6; ctx.shadowColor = '#2a3cff';
+    ctx.strokeStyle = dangerPulse() > 0.5 ? '#ff9850' : '#ff5335';
+    ctx.shadowBlur = 0;
     ctx.beginPath();
     if (open) {
         ctx.moveTo(0, y); ctx.lineTo(gap.l, y);
@@ -3919,6 +3938,48 @@ const HAZARD_COLORS = {
     fish: ['#ff9f1c', '#ffe0a3'], swinglog: ['#a66b38', '#e2b887'], fireball: ['#ff7b00', '#ffe066'],
     icicle: ['#9edcff', '#ffffff'], crane: ['#c98b20', '#ffe29a'], mine: ['#b5173b', '#ffb3c1']
 };
+/* ---------- rev 9.5: shared visual language ----------
+   Red/orange stripes = deadly.
+   Green/cyan pads and blue fuel pads = landing surfaces.
+   Dim scenery and cool-coloured objects = harmless. */
+function dangerPulse() { return 0.5 + 0.5 * Math.sin((G.levelTime || 0) * 5); }
+function dangerStripes(ctx, x0, y0, x1, y1, alpha, spacing) {
+    x0 = Math.max(x0, -40); x1 = Math.min(x1, WORLD.w + 40);
+    y0 = Math.max(y0, -40); y1 = Math.min(y1, WORLD.h + 40);
+    if (x1 <= x0 || y1 <= y0) return;
+    const step = spacing || 14, h = y1 - y0;
+    ctx.fillStyle = 'rgba(65, 8, 16, ' + alpha + ')';
+    ctx.beginPath();
+    for (let x = Math.floor((x0 - h) / step) * step; x < x1 + step; x += step) {
+        ctx.moveTo(x, y1); ctx.lineTo(x + step * 0.42, y1);
+        ctx.lineTo(x + step * 0.42 + h, y0); ctx.lineTo(x + h, y0); ctx.closePath();
+    }
+    ctx.fill();
+}
+function drawLethalStyle(ctx, o, polys) {
+    if (!polys.length) return;
+    const pts = polys.flat();
+    if (!pts.length) return;
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const pulse = dangerPulse();
+    ctx.save();
+    hzPath(ctx, polys); ctx.clip('nonzero');
+    ctx.setLineDash([]); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    ctx.fillStyle = o.type === 'water' ? 'rgba(220, 45, 35, 0.28)' : 'rgba(235, 65, 30, 0.48)';
+    hzPath(ctx, polys); ctx.fill('nonzero');
+    dangerStripes(ctx, x0, y0, x1, y1, o.type === 'water' || o.type === 'lava' ? 0.30 : 0.48, 14);
+    hzPath(ctx, polys);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(255, 65, 25, ' + (0.18 + 0.22 * pulse) + ')';
+    ctx.lineWidth = 14; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 105, 35, ' + (0.35 + 0.30 * pulse) + ')';
+    ctx.lineWidth = 8; ctx.stroke();
+    ctx.strokeStyle = pulse > 0.5 ? '#ffad55' : '#ff6840';
+    ctx.lineWidth = 3.2; ctx.stroke();
+    ctx.restore();
+}
+
 function drawSolidHazard(ctx, o) {
     const t = G.levelTime || 0, state = hazardState(o);
     const polys = hazardShape(o);
@@ -4059,14 +4120,7 @@ function drawSolidHazard(ctx, o) {
         line([[ix - 2, iy + 2], [ix, iy + o.len - 3]], o.state === 'warn' ? '#ff6b4a' : '#ffffff', 2);
     }
 
-    if (o.type !== 'water' && o.type !== 'lava') {
-        hzPath(ctx, polys);
-        ctx.strokeStyle = colors[1]; ctx.lineWidth = 3; ctx.lineJoin = 'round';
-        // Resetting the union path can show internal seams on overlapping parts;
-        // use a darker base edge only where it remains subtle.
-        ctx.globalAlpha = 0.65;
-        ctx.stroke();
-    }
+    drawLethalStyle(ctx, o, polys);
     ctx.restore();
 }
 
@@ -4520,7 +4574,7 @@ function drawRev9Obstacle(ctx, o, t) {
         ctx.fillRect(o.curX + 3, o.curY + 4, o.w - 6, 4);
         ctx.fillRect(o.curX + 3, o.curY + o.h - 8, o.w - 6, 4);
     } else if (o.type === 'teleporter') {
-        const r = o.r || 20, col = o.color || '#00f5ff';
+        const r = o.r || 20, col = o.x < WORLD.w / 2 ? '#00f5ff' : '#a78bfa';
         const g = ctx.createRadialGradient(o.x, o.y, 2, o.x, o.y, r * 1.4);
         g.addColorStop(0, '#ffffff'); g.addColorStop(0.4, col); g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
@@ -4536,10 +4590,10 @@ function drawRev9Obstacle(ctx, o, t) {
         ctx.translate(o.x, o.y + bob);
         ctx.globalAlpha = ready ? 1 : 0.25;
         if (ready) {
-            ctx.shadowBlur = 14; ctx.shadowColor = '#ffe14d';
+            ctx.shadowBlur = 14; ctx.shadowColor = '#3dff8a';
         }
-        ctx.fillStyle = ready ? 'rgba(30, 50, 15, 0.85)' : 'rgba(30, 30, 30, 0.5)';
-        ctx.strokeStyle = ready ? '#ffe14d' : '#777';
+        ctx.fillStyle = ready ? 'rgba(10, 55, 40, 0.90)' : 'rgba(30, 30, 30, 0.5)';
+        ctx.strokeStyle = ready ? '#3dff8a' : '#777';
         ctx.lineWidth = 2.2;
         ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
         // Lightning bolt icon
@@ -4585,7 +4639,7 @@ function drawRev9Obstacle(ctx, o, t) {
         ctx.fillStyle = glow > 0.5 ? '#ff2a55' : '#ff99ac';
         ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill();
     } else if (o.type === 'gem') {
-        const hw = o.w / 2, hh = o.h / 2, col = o.flash > 0.1 ? '#ffffff' : (o.color || '#ff3b7f');
+        const hw = o.w / 2, hh = o.h / 2, col = o.flash > 0.1 ? '#ffffff' : '#79c8ff';
         const beat = 1 + 0.06 * Math.sin(t * 8 + o.x * 0.02);
         ctx.translate(o.x, o.y);
         ctx.scale(beat, beat);
@@ -4598,6 +4652,10 @@ function drawRev9Obstacle(ctx, o, t) {
         ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,0.35)';
         ctx.beginPath(); ctx.moveTo(-hw + 12, -hh + 3); ctx.lineTo(hw - 12, -hh + 3); ctx.lineTo(hw - 6, 0); ctx.lineTo(-hw + 6, 0); ctx.closePath(); ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#06233d'; ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('BOUNCE', 0, 0);
     }
     ctx.restore();
 }
@@ -4621,33 +4679,12 @@ function drawRev9ThemeBackground(ctx, theme, t) {
         return true;
     }
     if (theme === 'starbase') {
-        vGrad(ctx, [[0, '#070e24'], [0.55, '#16284c'], [0.85, '#3b4a68'], [1, '#1c202c']]);
-        drawStars(ctx, 75, t, 13);
-        // Distant Super Heavy + Starship booster on launch mount in center background
-        ctx.fillStyle = '#7e8999';
-        ctx.fillRect(464, 240, 32, 230);
-        ctx.fillStyle = '#c8d2de';
-        ctx.fillRect(466, 240, 10, 230);
-        // Starship nosecone
-        ctx.beginPath(); ctx.moveTo(464, 240); ctx.quadraticCurveTo(480, 185, 496, 240); ctx.closePath(); ctx.fillStyle = '#b4c0ce'; ctx.fill();
-        // Venting cryo vapor puffs
-        ctx.fillStyle = 'rgba(220, 240, 255, 0.16)';
-        for (let i = 0; i < 6; i++) {
-            const vx = 496 + ((t * 22 + i * 28) % 140), vy = 350 - i * 8 + Math.sin(t * 2 + i) * 6;
-            ctx.beginPath(); ctx.arc(vx, vy, 12 + i * 4, 0, Math.PI * 2); ctx.fill();
-        }
-        // Mechazilla catch towers & chopstick arms in background (left and right)
-        ctx.strokeStyle = 'rgba(130, 150, 175, 0.45)'; ctx.lineWidth = 2;
-        for (const tx of [185, 755]) {
-            ctx.strokeRect(tx - 16, 130, 32, 380);
-            for (let y = 150; y < 500; y += 28) {
-                ctx.beginPath(); ctx.moveTo(tx - 16, y); ctx.lineTo(tx + 16, y + 28); ctx.moveTo(tx + 16, y); ctx.lineTo(tx - 16, y + 28); ctx.stroke();
-            }
-            // Chopstick arms
-            const armY = 175 + Math.sin(t * 0.7 + tx) * 14;
-            ctx.fillStyle = '#ff9a3c';
-            ctx.fillRect(tx - 46, armY, 92, 6);
-        }
+        vGrad(ctx, [[0, '#070e24'], [0.55, '#16284c'], [0.85, '#253550'], [1, '#1c202c']]);
+        drawStars(ctx, 40, t, 13);
+        // One dim, static distant rocket; no decorative objects around the pads.
+        ctx.fillStyle = '#263953';
+        ctx.beginPath(); ctx.moveTo(464, 510); ctx.lineTo(464, 250);
+        ctx.quadraticCurveTo(480, 195, 496, 250); ctx.lineTo(496, 510); ctx.closePath(); ctx.fill();
         return true;
     }
     if (theme === 'rave') {
@@ -4915,38 +4952,79 @@ function drawThemeBackground(ctx, theme, t) {
     ctx.restore();
 }
 
+function drawClarityLegend(ctx) {
+    ctx.save();
+    ctx.font = 'bold 12px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const parts = [
+        ['#ff8450', 'RED/ORANGE EDGES: DEADLY'],
+        ['#7dff7d', 'GREEN/CYAN PADS: LAND HERE'],
+        ['#8ac5ff', 'BLUE: FUEL']
+    ];
+    const gap = 22;
+    const width = parts.reduce((n, p) => n + ctx.measureText(p[1]).width, 0) + gap * (parts.length - 1);
+    let x = (WORLD.w - width) / 2;
+    const y = WORLD.h - 12;
+    ctx.globalAlpha = Math.min(1, (4 - (G.levelTime || 0)) / 0.6);
+    ctx.fillStyle = 'rgba(8, 14, 28, 0.90)';
+    ctx.fillRect(x - 12, y - 12, width + 24, 24);
+    for (const [color, label] of parts) {
+        ctx.fillStyle = color; ctx.fillText(label, x, y);
+        x += ctx.measureText(label).width + gap;
+    }
+    ctx.restore();
+}
+
 /* ---------- solids, pads, decor (P40 draft, fixed: deterministic detail, pads sit on the surface) ---------- */
+function drawWallEdge(ctx, x, y, w, h) {
+    if (w <= 0 || h <= 0) return;
+    ctx.fillStyle = '#e65332'; ctx.fillRect(x, y, w, h);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    dangerStripes(ctx, x, y, x + w, y + h, 0.85, 12);
+    ctx.fillStyle = 'rgba(255, 140, 65, ' + (0.08 + 0.22 * dangerPulse()) + ')';
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+}
 function drawThemedSolid(ctx, s, theme) {
     ctx.save();
     ctx.beginPath(); ctx.rect(s.x, s.y, s.w, s.h); ctx.clip();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = theme === 'ice' ? '#397fa8' : '#303746';
-    ctx.fillRect(s.x, s.y, s.w, s.h);
-    drawThemedSolidTexture(ctx, s, theme);
-    const dark = {
-        rave: ['#542b78', '#67408c'], serverfarm: ['#245274', '#2e6286'],
-        rooftop: ['#45406f', '#535083'], prism: ['#563889', '#6848a0'],
-        lasers: ['#623443', '#75404e'], electricity: ['#3d4565', '#4b5477'],
-        gauntlet: ['#54365f', '#654270'], volcano: ['#514044', '#604b4d']
-    };
-    const fallbackTheme = ['ice','shipyard','mountain','starbase','rave','serverfarm','dome','rooftop','mars','prism','city','beach','space','undersea','forest','volcano','lasers','electricity','gauntlet'];
-    const colors = dark[theme] || (!fallbackTheme.includes(theme) ? ['#304b65', '#3b5873'] : null);
-    if (colors) {
-        ctx.fillStyle = colors[0]; ctx.fillRect(s.x, s.y, s.w, s.h);
-        ctx.fillStyle = colors[1];
-        const top = Math.max(0, s.y), bottom = Math.min(WORLD.h, s.y + s.h);
-        for (let yy = top + 24; yy < bottom; yy += 24) ctx.fillRect(s.x, yy, s.w, 2);
-        let row = 0;
-        for (let yy = top; yy < bottom; yy += 24, row++) {
-            for (let xx = s.x + (row % 2 ? 20 : 40); xx < s.x + s.w; xx += 40)
-                ctx.fillRect(xx, yy, 2, Math.min(24, bottom - yy));
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.setLineDash([]);
+    // Neutral slate body. Exposed edges are deadly except where a landing pad covers them.
+    ctx.fillStyle = '#465164'; ctx.fillRect(s.x, s.y, s.w, s.h);
+    ctx.fillStyle = 'rgba(255,255,255,0.035)';
+    for (let y = s.y + 22; y < s.y + s.h; y += 28) ctx.fillRect(s.x, y, s.w, 2);
+
+    const e = Math.min(4, s.w / 2, s.h / 2);
+    const solids = currentLevel && currentLevel.solids || [];
+    const others = s.mover ? [] : solids.filter(q => !(q.x === s.x && q.y === s.y && q.w === s.w && q.h === s.h));
+    function covered(x, y) { return others.some(q => x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h); }
+    function edge(horizontal, fixed, start, length, normal, offset) {
+        let run = null;
+        const end = start + length;
+        for (let a = start; a < end; ) {
+            const b = Math.min(end, a + 8), m = (a + b) / 2;
+            const x = horizontal ? m : fixed + normal * 0.5;
+            const y = horizontal ? fixed + normal * 0.5 : m;
+            const outsideWorld = x < 0 || y < 0 || x > WORLD.w || y > WORLD.h;
+            const hidden = outsideWorld || covered(x, y);
+            if (!hidden && run === null) run = a;
+            if (run !== null && (hidden || b >= end)) {
+                const stop = hidden ? a : b;
+                if (stop > run) {
+                    if (horizontal) drawWallEdge(ctx, run, offset, stop - run, e);
+                    else drawWallEdge(ctx, offset, run, e, stop - run);
+                }
+                run = null;
+            }
+            a = b;
         }
-        ctx.fillStyle = colors[1]; ctx.fillRect(s.x, top, s.w, 3);
-        // Brighter top edge defines the landing surface without extending outside it.
-        ctx.fillStyle = theme === 'lasers' ? '#ff6b85' : theme === 'electricity' ? '#e8d56c' :
-                        theme === 'rooftop' ? '#55d98e' : theme === 'prism' ? '#c99af5' : '#91b4c8';
-        ctx.fillRect(s.x, top, s.w, 2);
     }
+    if (s.mover) {
+        // Moving platforms can be landed on from above.
+        ctx.fillStyle = '#a5b5c8'; ctx.fillRect(s.x, s.y, s.w, Math.min(3, s.h));
+    } else edge(true, s.y, s.x, s.w, -1, s.y);
+    edge(true, s.y + s.h, s.x, s.w, 1, s.y + s.h - e);
+    edge(false, s.x, s.y, s.h, -1, s.x);
+    edge(false, s.x + s.w, s.y, s.h, 1, s.x + s.w - e);
     ctx.restore();
 }
 function drawThemedSolidTexture(ctx, s, theme) {
@@ -5030,17 +5108,22 @@ function drawThemedSolidTexture(ctx, s, theme) {
 
 function drawThemedPad(ctx, p, theme, label, highlight) {
     const pw = p.w || 110, fuel = label === 'FUEL';
-    const edge = fuel ? '#ff9d00' : (highlight === 'target' ? '#00e5ff' : '#39ff14');
+    // Cover the dangerous wall edge underneath the safe landing surface.
+    ctx.save();
+    ctx.fillStyle = fuel ? '#428fe8' : highlight === 'target' ? '#087f8c' : '#176b24';
+    ctx.fillRect(p.x - pw / 2, p.y, pw, 5);
+    ctx.restore();
+    const edge = fuel ? '#4da6ff' : (highlight === 'target' ? '#00e5ff' : '#39ff14');
     ctx.save();
     if (fuel) {
         // rev 7: fuel pad is bright amber with a strong glow so it reads at a glance
         const fg = ctx.createLinearGradient(0, p.y - 7, 0, p.y + 7);
-        fg.addColorStop(0, '#ffd24a'); fg.addColorStop(0.5, '#ff9a00'); fg.addColorStop(1, '#c45a00');
+        fg.addColorStop(0, '#a8dcff'); fg.addColorStop(0.5, '#428fe8'); fg.addColorStop(1, '#2058b5');
         ctx.fillStyle = fg;
-        ctx.shadowBlur = 22; ctx.shadowColor = '#ffb000';
+        ctx.shadowBlur = 22; ctx.shadowColor = '#398cff';
         ctx.fillRect(p.x - pw / 2, p.y - 7, pw, 14);
         ctx.shadowBlur = 14;
-        ctx.strokeStyle = '#fff1a8'; ctx.lineWidth = 3;
+        ctx.strokeStyle = '#d5efff'; ctx.lineWidth = 3;
         ctx.strokeRect(p.x - pw / 2, p.y - 7, pw, 14);
     } else {
         ctx.fillStyle = '#06240a';
@@ -5055,13 +5138,13 @@ function drawThemedPad(ctx, p, theme, label, highlight) {
     if (fuel) {
         // big bold FUEL sign standing on the pad
         ctx.font = '900 26px sans-serif';
-        ctx.lineWidth = 5; ctx.strokeStyle = '#3a1400'; ctx.lineJoin = 'round';
-        ctx.shadowBlur = 16; ctx.shadowColor = '#ffb000';
+        ctx.lineWidth = 5; ctx.strokeStyle = '#061b40'; ctx.lineJoin = 'round';
+        ctx.shadowBlur = 16; ctx.shadowColor = '#398cff';
         ctx.strokeText('FUEL', p.x + 6, p.y - 14);
-        ctx.fillStyle = '#fff4b0';
+        ctx.fillStyle = '#e0f2ff';
         ctx.fillText('FUEL', p.x + 6, p.y - 14);
         ctx.shadowBlur = 0;
-        ctx.fillStyle = '#2a1000';
+        ctx.fillStyle = '#061b40';
         ctx.font = '900 11px sans-serif';
         ctx.fillText('FUEL', p.x, p.y + 4);
     } else {
@@ -5077,6 +5160,21 @@ function drawThemedPad(ctx, p, theme, label, highlight) {
 }
 
 function drawDecor(ctx, d, t) {
+    ctx.save();
+    const c = decorLayer();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, WORLD.w, WORLD.h);
+    drawDecorOriginal(c, d, t);
+    ctx.globalAlpha = 0.25;
+    ctx.drawImage(c.canvas, 0, 0);
+    ctx.restore();
+}
+let decorCanvas = null;
+function decorLayer() {
+    if (!decorCanvas) { decorCanvas = document.createElement('canvas'); decorCanvas.width = WORLD.w; decorCanvas.height = WORLD.h; }
+    return decorCanvas.getContext('2d');
+}
+function drawDecorOriginal(ctx, d, t) {
     if (d.type === 'palm') {
         ctx.save();
         ctx.strokeStyle = '#8d5a2b'; ctx.lineWidth = 7;
@@ -5147,6 +5245,13 @@ function render() {
     const inPlay = ['playing', 'paused', 'crashed', 'levelcomplete', 'calibrating'].includes(G.state);
     if (currentLevel && inPlay) {
         drawThemeBackground(ctx, themeOf(), themeTime());
+        // Background scenery has no collision. Keep it clearly behind the playfield.
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = themeOf() === 'starbase' ? 'rgba(5, 10, 24, 0.55)' : 'rgba(5, 10, 24, 0.62)';
+        ctx.fillRect(0, 0, WORLD.w, WORLD.h);
+        ctx.restore();
+        (currentLevel.decor || []).forEach(d => drawDecor(ctx, d, themeTime()));
         // Solids, styled by theme
         currentLevel.solids.forEach(s => {
             if (currentLevel.requiredPadId !== undefined && s.y < 0) {
@@ -5154,8 +5259,6 @@ function render() {
                 drawThemedSolid(ctx, Object.assign({}, s, { y: top, h: bottom - top }), themeOf());
             } else drawThemedSolid(ctx, s, themeOf());
         });
-        (currentLevel.decor || []).forEach(d => drawDecor(ctx, d, themeTime()));
-
         // Pads
         currentLevel.pads.forEach(p => {
             const isTarget = passenger && passenger.state === 'aboard' && passenger.targetPadId === p.id;
@@ -5194,9 +5297,7 @@ function render() {
             } else if (NEW_OBSTACLES.includes(obs.type)) {
                 if (!(obs.type === 'water' || obs.type === 'lava' || obs.type === 'current' || obs.type === 'reverseZone')) drawThemeObstacle(ctx, obs, themeTime());
             } else if (obs.type === 'moving') {
-                ctx.fillStyle = '#552255';
-                ctx.fillRect(obs.curX, obs.curY, obs.w, obs.h);
-                drawNeonRect(ctx, obs.curX, obs.curY, obs.w, obs.h, '#f0f', 5);
+                drawThemedSolid(ctx, { x: obs.curX, y: obs.curY, w: obs.w, h: obs.h, mover: obs }, themeOf());
             } else if (obs.type === 'wind') {
                 ctx.strokeStyle = 'rgba(0, 255, 255, 0.2)';
                 ctx.lineWidth = 2;
@@ -5206,6 +5307,18 @@ function render() {
                 }
             }
         });
+
+        // Deadly outer side boundaries. Wrapping levels have no side walls.
+        if (!currentLevel.wrap) {
+            ctx.save();
+            const top = Math.max(0, exitLineY());
+            for (const x of [0, WORLD.w - 3]) drawWallEdge(ctx, x, top, 3, WORLD.h - top);
+            ctx.restore();
+        }
+        // Short legend at the beginning of each level.
+        if (G.state === 'playing' || G.state === 'paused' || G.state === 'calibrating') {
+            if ((G.levelTime || 0) < 4) drawClarityLegend(ctx);
+        }
 
         // Passenger (waiting, walking to the taxi, or aboard)
         if (passenger && (passenger.state === 'waiting' || passenger.state === 'walking')) {
@@ -5274,6 +5387,18 @@ function render() {
         });
         ctx.globalAlpha = 1;
         floatingTexts.forEach(ft => {
+            if (ft.wrongPad) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, Math.min(1, ft.life));
+                ctx.font = 'bold 22px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                const half = ctx.measureText(ft.text).width / 2 + 6;
+                const x = Math.max(half, Math.min(WORLD.w - half, ft.x));
+                ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = '#160b12';
+                ctx.strokeText(ft.text, x, ft.y);
+                ctx.fillStyle = '#ffe36e'; ctx.fillText(ft.text, x, ft.y);
+                ctx.restore();
+                return;
+            }
             ctx.fillStyle = `rgba(255,255,255,${ft.life})`;
             ctx.font = '20px monospace';
             ctx.fillText(ft.text, ft.x, ft.y);
@@ -6686,7 +6811,8 @@ function drawEndScreen(ctx, cw, ch, title, color) {
     drawPixelText(ctx, 'TAP FOR MENU', rx, ch - 36, 2, (Math.floor(t / 500) % 2) ? '#ffffff' : '#888888', 'center');
 }
 
-window.SpaceTaxi = { boardPassenger, deliverFare, checkFareStrike, LETHAL_HAZARDS, hazardShape, hazardPolygons, hazardState, hazardHitsBox, drawSolidHazard, drawThemedSolid, taxiBox,
+window.SpaceTaxi = {
+    get floatingTexts() { return floatingTexts; }, landOn, boardPassenger, deliverFare, checkFareStrike, LETHAL_HAZARDS, hazardShape, hazardPolygons, hazardState, hazardHitsBox, drawSolidHazard, drawThemedSolid, taxiBox,
     updateHazard: o => { if (NEW_OBSTACLES.includes(o.type)) updateThemeObstacle(o, 0, G.levelTime || 0); },
     ThumbPad,
     saveCheckpoint: () => {
